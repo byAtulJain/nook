@@ -1,0 +1,41 @@
+appId: com.nook.notch
+productName: Nook
+asar: true
+asarUnpack:
+  - "assets/icons/**/*"
+directories:
+  output: release
+files:
+  - "dist/**/*"
+  - "assets/icons/**/*"
+  - "package.json"
+extraResources:
+  - from: "native/nook-bridge/bin"
+    to: "bridge"
+    filter:
+      - "nook-bridge.exe"
+  - from: "native/nook-bridge"
+    to: "bridge"
+    filter:
+      - "bridge.py"
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: "assets/icons/nook.ico"
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Nook
+  installerIcon: "assets/icons/nook.ico"
+  uninstallerIcon: "assets/icons/nook.ico"
+  artifactName: "Nook-Setup-${version}.exe"
+portable:
+  artifactName: "Nook-Portable.exe"

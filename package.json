@@ -1,0 +1,46 @@
+{
+  "name": "nook",
+  "version": "1.0.0",
+  "description": "Nook — Sleek Windows top-of-screen dynamic notch utility",
+  "private": false,
+  "main": "dist/main/index.js",
+  "author": "Atul Jain (https://github.com/byAtulJain)",
+  "license": "MIT",
+  "homepage": "https://github.com/byAtulJain/nook#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/byAtulJain/nook.git"
+  },
+  "bugs": {
+    "url": "https://github.com/byAtulJain/nook/issues"
+  },
+  "scripts": {
+    "dev:renderer": "vite",
+    "build:bridge": "powershell -ExecutionPolicy Bypass -File native/nook-bridge/build-bridge.ps1",
+    "build:main": "node scripts/build-main.mjs",
+    "build:renderer": "node scripts/build-renderer.mjs",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/run-tests.mjs",
+    "start": "electron dist/main/index.js",
+    "dist:dir": "node scripts/build.mjs --dir",
+    "dist:nsis": "node scripts/build.mjs --nsis",
+    "dist:portable": "node scripts/build.mjs --portable"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^35.0.3",
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.25.1",
+    "jsdom": "^26.0.0",
+    "lucide-react": "^0.479.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2",
+    "vitest": "^3.0.9"
+  }
+}

@@ -1,0 +1,410 @@
+name: Release
+
+# Supports two modes automatically via GitHub Repository Variable `SIGNPATH_ENABLED`:
+#
+# 1. Pre-approval unsigned release (default when `vars.SIGNPATH_ENABLED != 'true'`):
+#    Builds on windows-latest, runs typecheck/build/test, packages both
+#    Nook-Setup-<version>.exe (NSIS) and Nook-Portable.exe + SHA256SUMS.txt,
+#    and publishes a GitHub Release.
+#
+# 2. Two-Stage SignPath Foundation EV code signing (`vars.SIGNPATH_ENABLED == 'true'`):
+#    Configure in GitHub Settings -> Secrets and variables -> Actions:
+#      - Variable: SIGNPATH_ENABLED = true
+#      - Secret:   SIGNPATH_API_TOKEN
+#      - Secret:   SIGNPATH_ORG_ID
+#    And in SignPath (project-slug: `nook`, signing-policy-slug: `release-signing`):
+#      - Artifact configuration `nook-binaries-zip` (root <zip-file> signing Nook.exe and resources/bridge/nook-bridge.exe)
+#      - Artifact configuration `nook-installer-exe` (root <zip-file> signing Nook-Setup-*.exe)
+#    See CODE_SIGNING_POLICY.md for exact SignPath XML snippets.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional release tag (e.g. v1.0.0). Defaults to v<package.json version>.'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  # ===========================================================================
+  # Mode A: Unsigned GitHub Release (when SIGNPATH_ENABLED != 'true')
+  # ===========================================================================
+  release-unsigned:
+    name: Build & Publish Unsigned Release (Windows x64)
+    if: ${{ vars.SIGNPATH_ENABLED != 'true' }}
+    runs-on: windows-latest
+    env:
+      WIN_CSC_LINK: ''
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Resolve version and release tag
+        id: meta
+        shell: pwsh
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+        run: |
+          $pkg = Get-Content -Raw package.json | ConvertFrom-Json
+          $version = [string]$pkg.version
+          if ($env:REF_TYPE -eq 'tag') {
+            $releaseTag = $env:REF_NAME
+          } elseif (-not [string]::IsNullOrWhiteSpace($env:RELEASE_TAG_INPUT)) {
+            $releaseTag = $env:RELEASE_TAG_INPUT.Trim()
+          } else {
+            $releaseTag = "v$version"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "release_tag=$releaseTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved version=$version release_tag=$releaseTag"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Build application and native bridge
+        run: npm run build
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Package NSIS installer and Portable executable
+        run: npx electron-builder --win nsis portable --publish never
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        env:
+          NOOK_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $files = @(
+            "Nook-Setup-$($env:NOOK_VERSION).exe",
+            'Nook-Portable.exe'
+          )
+          $lines = foreach ($file in $files) {
+            $fullPath = Join-Path 'release' $file
+            if (-not (Test-Path $fullPath)) {
+              throw "Expected packaged artifact not found: $fullPath"
+            }
+            $hash = (Get-FileHash -Path $fullPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $file"
+          }
+          $sumsPath = Join-Path (Resolve-Path 'release').Path 'SHA256SUMS.txt'
+          [System.IO.File]::WriteAllText($sumsPath, (($lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+          Get-Content $sumsPath
+
+      - name: Publish GitHub Release (unsigned)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          name: Nook ${{ steps.meta.outputs.release_tag }}
+          generate_release_notes: true
+          files: |
+            release/Nook-Setup-${{ steps.meta.outputs.version }}.exe
+            release/Nook-Portable.exe
+            release/SHA256SUMS.txt
+
+  # ===========================================================================
+  # Mode B: Two-Stage SignPath Foundation EV Signing (`SIGNPATH_ENABLED == 'true'`)
+  # ===========================================================================
+  build-unpacked:
+    name: Stage 1a — Build Unpacked App & Stage Inner Binaries
+    if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+    runs-on: windows-latest
+    env:
+      WIN_CSC_LINK: ''
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    outputs:
+      inner-artifact-id: ${{ steps.upload-inner.outputs.artifact-id }}
+      version: ${{ steps.meta.outputs.version }}
+      release-tag: ${{ steps.meta.outputs.release_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Resolve version and release tag
+        id: meta
+        shell: pwsh
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASE_TAG_INPUT: ${{ inputs.release_tag }}
+        run: |
+          $pkg = Get-Content -Raw package.json | ConvertFrom-Json
+          $version = [string]$pkg.version
+          if ($env:REF_TYPE -eq 'tag') {
+            $releaseTag = $env:REF_NAME
+          } elseif (-not [string]::IsNullOrWhiteSpace($env:RELEASE_TAG_INPUT)) {
+            $releaseTag = $env:RELEASE_TAG_INPUT.Trim()
+          } else {
+            $releaseTag = "v$version"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "release_tag=$releaseTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved version=$version release_tag=$releaseTag"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Build application and native bridge
+        run: npm run build
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build unpacked Windows directory
+        run: npx electron-builder --win --dir --publish never
+
+      - name: Stage inner executables preserving relative paths
+        shell: pwsh
+        run: |
+          $unpacked = 'release/win-unpacked'
+          $stageDir = 'staging/nook-inner-binaries'
+          $nookExe = Join-Path $unpacked 'Nook.exe'
+          $bridgeExe = Join-Path $unpacked 'resources/bridge/nook-bridge.exe'
+
+          if (-not (Test-Path $nookExe)) { throw "Missing $nookExe" }
+          if (-not (Test-Path $bridgeExe)) { throw "Missing $bridgeExe" }
+
+          New-Item -ItemType Directory -Path (Join-Path $stageDir 'resources/bridge') -Force | Out-Null
+          Copy-Item -Path $nookExe -Destination (Join-Path $stageDir 'Nook.exe') -Force
+          Copy-Item -Path $bridgeExe -Destination (Join-Path $stageDir 'resources/bridge/nook-bridge.exe') -Force
+
+          Get-ChildItem -Recurse -File $stageDir | Select-Object FullName, Length
+
+      # actions/upload-artifact@v4 packages `staging/nook-inner-binaries` into a single
+      # ZIP artifact with `Nook.exe` and `resources/bridge/nook-bridge.exe` at its root
+      # (no nested double-ZIP), matching SignPath artifact configuration `nook-binaries-zip`.
+      - name: Upload inner binaries artifact for SignPath
+        id: upload-inner
+        uses: actions/upload-artifact@v4
+        with:
+          name: nook-inner-binaries
+          path: staging/nook-inner-binaries
+          if-no-files-found: error
+          retention-days: 5
+
+      - name: Upload win-unpacked directory
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-unpacked
+          path: release/win-unpacked
+          if-no-files-found: error
+          retention-days: 5
+
+  sign-inner-binaries:
+    name: Stage 1b — Sign Inner Executables (SignPath)
+    needs: build-unpacked
+    if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Submit inner binaries to SignPath
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORG_ID }}
+          project-slug: 'nook'
+          artifact-configuration-slug: 'nook-binaries-zip'
+          signing-policy-slug: 'release-signing'
+          github-artifact-id: ${{ needs.build-unpacked.outputs.inner-artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: './signed-inner'
+
+      - name: Upload signed inner binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-inner-binaries
+          path: ./signed-inner
+          if-no-files-found: error
+          retention-days: 5
+
+  package-installer:
+    name: Stage 2a — Verify Signed Inner Binaries & Package NSIS Installer
+    needs:
+      - build-unpacked
+      - sign-inner-binaries
+    if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+    runs-on: windows-latest
+    env:
+      WIN_CSC_LINK: ''
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    outputs:
+      installer-artifact-id: ${{ steps.upload-installer.outputs.artifact-id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download win-unpacked
+        uses: actions/download-artifact@v4
+        with:
+          name: win-unpacked
+          path: release/win-unpacked
+
+      - name: Download signed inner binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: signed-inner-binaries
+          path: signed-inner
+
+      - name: Overlay signed Nook.exe and nook-bridge.exe over win-unpacked
+        shell: pwsh
+        run: |
+          $workDir = 'signed-inner-unpacked'
+          New-Item -ItemType Directory -Path $workDir -Force | Out-Null
+
+          $zips = Get-ChildItem -Path 'signed-inner' -Filter '*.zip' -Recurse -File
+          if ($zips.Count -gt 0) {
+            foreach ($zip in $zips) {
+              Write-Host "Extracting signed archive: $($zip.FullName)"
+              Expand-Archive -Path $zip.FullName -DestinationPath $workDir -Force
+            }
+          } else {
+            Copy-Item -Path 'signed-inner/*' -Destination $workDir -Recurse -Force
+          }
+
+          $signedNook = Get-ChildItem -Path $workDir -Filter 'Nook.exe' -Recurse -File | Select-Object -First 1
+          $signedBridge = Get-ChildItem -Path $workDir -Filter 'nook-bridge.exe' -Recurse -File | Select-Object -First 1
+
+          if (-not $signedNook) { throw 'Signed Nook.exe not found in SignPath output' }
+          if (-not $signedBridge) { throw 'Signed nook-bridge.exe not found in SignPath output' }
+
+          Copy-Item -Path $signedNook.FullName -Destination 'release/win-unpacked/Nook.exe' -Force
+          Copy-Item -Path $signedBridge.FullName -Destination 'release/win-unpacked/resources/bridge/nook-bridge.exe' -Force
+
+      - name: Verify Authenticode signatures on inner executables
+        shell: pwsh
+        run: |
+          $targets = @(
+            'release/win-unpacked/Nook.exe',
+            'release/win-unpacked/resources/bridge/nook-bridge.exe'
+          )
+          foreach ($bin in $targets) {
+            $sig = Get-AuthenticodeSignature -FilePath $bin
+            Write-Host "$bin -> Status=$($sig.Status) Subject=$($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') {
+              throw "Authenticode verification failed for ${bin}: Status=$($sig.Status) ($($sig.StatusMessage))"
+            }
+          }
+
+      - name: Package NSIS installer from prepackaged signed win-unpacked
+        run: npx electron-builder --prepackaged release/win-unpacked --win nsis --publish never
+
+      - name: Verify installer output exists
+        shell: pwsh
+        env:
+          NOOK_VERSION: ${{ needs.build-unpacked.outputs.version }}
+        run: |
+          $installer = "release/Nook-Setup-$($env:NOOK_VERSION).exe"
+          if (-not (Test-Path $installer)) {
+            throw "Expected NSIS installer not found at $installer"
+          }
+          Get-Item $installer | Select-Object FullName, Length
+
+      - name: Upload unsigned NSIS installer for SignPath
+        id: upload-installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: nook-installer-unsigned
+          path: release/Nook-Setup-${{ needs.build-unpacked.outputs.version }}.exe
+          if-no-files-found: error
+          retention-days: 5
+
+  sign-installer-and-release:
+    name: Stage 2b — Sign NSIS Installer (SignPath) & Publish GitHub Release
+    needs:
+      - build-unpacked
+      - package-installer
+    if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Submit NSIS installer to SignPath
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORG_ID }}
+          project-slug: 'nook'
+          artifact-configuration-slug: 'nook-installer-exe'
+          signing-policy-slug: 'release-signing'
+          github-artifact-id: ${{ needs.package-installer.outputs.installer-artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: './signed-installer'
+
+      - name: Extract signed installer and generate SHA256SUMS.txt
+        shell: bash
+        env:
+          NOOK_VERSION: ${{ needs.build-unpacked.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p ./release-assets ./signed-installer-unpacked
+
+          if find ./signed-installer -maxdepth 3 -type f -name '*.zip' | grep -q .; then
+            while IFS= read -r zip_file; do
+              echo "Extracting signed archive: ${zip_file}"
+              unzip -o "${zip_file}" -d ./signed-installer-unpacked
+            done < <(find ./signed-installer -maxdepth 3 -type f -name '*.zip')
+          else
+            cp -R ./signed-installer/. ./signed-installer-unpacked/
+          fi
+
+          EXPECTED_NAME="Nook-Setup-${NOOK_VERSION}.exe"
+          SIGNED_EXE="$(find ./signed-installer-unpacked -type f -name "${EXPECTED_NAME}" | head -n 1 || true)"
+          if [ -z "${SIGNED_EXE}" ]; then
+            SIGNED_EXE="$(find ./signed-installer-unpacked -type f -name '*.exe' | head -n 1 || true)"
+          fi
+          if [ -z "${SIGNED_EXE}" ]; then
+            echo "ERROR: No signed installer .exe found in SignPath output" >&2
+            find ./signed-installer-unpacked -ls >&2
+            exit 1
+          fi
+
+          cp "${SIGNED_EXE}" "./release-assets/${EXPECTED_NAME}"
+          (
+            cd ./release-assets
+            sha256sum "${EXPECTED_NAME}" > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+      - name: Publish signed GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build-unpacked.outputs.release-tag }}
+          name: Nook ${{ needs.build-unpacked.outputs.release-tag }}
+          generate_release_notes: true
+          files: |
+            release-assets/Nook-Setup-${{ needs.build-unpacked.outputs.version }}.exe
+            release-assets/SHA256SUMS.txt

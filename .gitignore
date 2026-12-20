@@ -1,0 +1,11 @@
+node_modules/
+dist/
+release/
+native/nook-bridge/bin/
+*.log
+.DS_Store
+Thumbs.db
+.vite/
+coverage/
+__pycache__/
+*.pyc

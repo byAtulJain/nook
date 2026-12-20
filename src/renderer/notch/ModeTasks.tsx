@@ -1,0 +1,264 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, Check, Plus, Trash2 } from 'lucide-react';
+import type { TodoTask } from '@shared/types';
+import modeTasksIcon from '../../../assets/icons/mode-tasks.png';
+import { formatRelativeTime } from './utils';
+
+export interface ModeTasksProps {
+  tasks: TodoTask[];
+  nowMs: number;
+  onAddTask: (text: string) => Promise<void> | void;
+  onToggleTask: (id: string) => Promise<void> | void;
+  onDeleteTask: (id: string) => Promise<void> | void;
+  onClearCompleted: () => Promise<void> | void;
+  onOpenTasksDashboard: () => void;
+}
+
+const MAX_TASK_LENGTH = 200;
+
+export const ModeTasks: React.FC<ModeTasksProps> = ({
+  tasks,
+  nowMs,
+  onAddTask,
+  onToggleTask,
+  onDeleteTask,
+  onClearCompleted,
+  onOpenTasksDashboard,
+}) => {
+  const api = typeof window !== 'undefined' ? window.nook : undefined;
+  const [draft, setDraft] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const lastFocusRequestMsRef = useRef<number>(0);
+  const suppressBlurReleaseRef = useRef<boolean>(false);
+
+  const { openCount, completedCount, orderedTasks } = useMemo(() => {
+    const active: TodoTask[] = [];
+    const completed: TodoTask[] = [];
+    for (const task of tasks) {
+      if (task.completed) {
+        completed.push(task);
+      } else {
+        active.push(task);
+      }
+    }
+    return {
+      openCount: active.length,
+      completedCount: completed.length,
+      orderedTasks: [...active, ...completed],
+    };
+  }, [tasks]);
+
+  // Proven Windows 11 focus handoff: when Notch is focusable=false, pointerdown/mousedown
+  // fires before focus can be granted, so request native input focus and focus the <input>.
+  const requestInputFocus = () => {
+    const now = Date.now();
+    if (now - lastFocusRequestMsRef.current < 40) {
+      return;
+    }
+    lastFocusRequestMsRef.current = now;
+
+    if (api && typeof api.setNotchInputFocus === 'function') {
+      void api
+        .setNotchInputFocus(true)
+        .then(() => {
+          inputRef.current?.focus();
+        })
+        .catch(() => {
+          inputRef.current?.focus();
+        });
+      return;
+    }
+
+    inputRef.current?.focus();
+  };
+
+  const releaseInputFocus = (restoreExternal: boolean) => {
+    if (api && typeof api.setNotchInputFocus === 'function') {
+      void api.setNotchInputFocus(false, { restoreExternal }).catch(() => {});
+    }
+  };
+
+  const commitDraft = async () => {
+    const trimmed = draft.trim();
+    if (!trimmed || submitting) {
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onAddTask(trimmed);
+      setDraft('');
+    } finally {
+      setSubmitting(false);
+      inputRef.current?.focus();
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    void commitDraft();
+  };
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      void commitDraft();
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressBlurReleaseRef.current = true;
+      inputRef.current?.blur();
+      suppressBlurReleaseRef.current = false;
+      releaseInputFocus(true);
+    }
+  };
+
+  const handleInputBlur = () => {
+    if (suppressBlurReleaseRef.current) {
+      return;
+    }
+    releaseInputFocus(false);
+  };
+
+  const canSubmit = draft.trim().length > 0 && !submitting;
+
+  return (
+    <section className="mode-tasks" aria-label="Tasks Checklist">
+      <div className="section-bar">
+        <span className="section-label">
+          Tasks
+          <span className="section-count">{openCount} open</span>
+        </span>
+
+        <span className="section-meta-right">
+          {completedCount > 0 && (
+            <button
+              type="button"
+              className="section-link-btn task-clear-btn"
+              onClick={() => void onClearCompleted()}
+              title={`Clear ${completedCount} completed ${completedCount === 1 ? 'task' : 'tasks'}`}
+            >
+              Clear done
+            </button>
+          )}
+          <button
+            type="button"
+            className="section-link-btn"
+            onClick={onOpenTasksDashboard}
+            title="Open Tasks in Nook Dashboard"
+          >
+            Dashboard
+            <ArrowUpRight size={11} strokeWidth={2} />
+          </button>
+        </span>
+      </div>
+
+      <form className="task-add-row" onSubmit={handleSubmit}>
+        <div
+          className="task-input-wrap"
+          onPointerDown={requestInputFocus}
+          onMouseDown={requestInputFocus}
+        >
+          <input
+            ref={inputRef}
+            type="text"
+            className="task-add-input"
+            maxLength={MAX_TASK_LENGTH}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onPointerDown={requestInputFocus}
+            onMouseDown={requestInputFocus}
+            onKeyDown={handleInputKeyDown}
+            onBlur={handleInputBlur}
+            placeholder="Add a task and press Enter…"
+            aria-label="Add a task"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </div>
+
+        <button
+          type="submit"
+          className="task-add-btn"
+          disabled={!canSubmit}
+          onPointerDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.preventDefault()}
+          title="Add task (Enter)"
+        >
+          <Plus size={13} strokeWidth={2.4} />
+          <span>Add</span>
+        </button>
+      </form>
+
+      {orderedTasks.length === 0 ? (
+        <div className="task-empty-state">
+          <img
+            src={modeTasksIcon}
+            alt=""
+            className="clip-empty-icon"
+            draggable={false}
+          />
+          <div className="clip-empty-title">No tasks yet — add one above.</div>
+          <div className="clip-empty-sub">Saved locally · synced with Dashboard</div>
+        </div>
+      ) : (
+        <div className="task-list" role="list" aria-label="Task items">
+          {orderedTasks.map((task) => {
+            const relTime = formatRelativeTime(task.createdAt, nowMs);
+            return (
+              <div
+                key={task.id}
+                role="listitem"
+                className={`task-row${task.completed ? ' is-completed' : ''}`}
+              >
+                <button
+                  type="button"
+                  className="task-toggle-btn"
+                  onClick={() => void onToggleTask(task.id)}
+                  aria-pressed={task.completed}
+                  aria-label={
+                    task.completed
+                      ? `Mark "${task.text}" incomplete`
+                      : `Mark "${task.text}" complete`
+                  }
+                  title={task.text}
+                >
+                  <span
+                    className={`task-checkbox${task.completed ? ' is-checked' : ''}`}
+                    aria-hidden="true"
+                  >
+                    {task.completed && <Check size={11} strokeWidth={3} />}
+                  </span>
+                  <span className="task-text">{task.text}</span>
+                </button>
+
+                <span className="task-time" aria-hidden="true">
+                  {relTime}
+                </span>
+
+                <button
+                  type="button"
+                  className="task-delete-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void onDeleteTask(task.id);
+                  }}
+                  title="Delete task"
+                  aria-label={`Delete "${task.text}"`}
+                >
+                  <Trash2 size={12} strokeWidth={2} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+};
+
+export default ModeTasks;
