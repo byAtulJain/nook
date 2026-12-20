@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="assets/icons/nook-mascot.png" alt="Nook logo" width="84" height="84" />
+  <img src="assets/icons/nook-mascot.png" alt="Nook Notch logo" width="84" height="84" />
 </p>
 
-<h1 align="center">Nook</h1>
+<h1 align="center">Nook Notch</h1>
 
 <p align="center">
-  A sleek, top-of-screen dynamic notch utility for Windows — clipboard vault, workspace capture, focus timer &amp; live media controls, and quick tasks in one matte-minimalist overlay.
+  A lightweight, local-first Windows top-edge dynamic notch utility — clipboard vault, workspace capture, focus timer &amp; live media controls, and quick tasks in one matte-minimalist overlay.
 </p>
 
 <p align="center">
@@ -17,10 +17,10 @@
 
 ---
 
-Nook sits cleanly at the top center of your chosen monitor (`screen-saver` z-order), passes mouse clicks straight through everywhere outside its pill, expands smoothly on hover or hotkey, and stays 100% local on your machine. When Focus Timer and Media Playback run together, the compact pill widens smoothly to a **384px dual-activity bar** showing live album art alongside your Pomodoro countdown.
+**Nook Notch** sits cleanly at the top center of your chosen monitor (`screen-saver` z-order), passes mouse clicks straight through everywhere outside its pill, expands smoothly on hover or hotkey, and stays 100% local on your machine. When Focus Timer and Media Playback run together, the compact pill widens smoothly to a **384px dual-activity bar** showing live album art alongside your Pomodoro countdown.
 
 <p align="center">
-  <img src="docs/images/notch-dual-pill.png" alt="Nook widened 384px dual-activity compact pill showing live album artwork and Pomodoro focus timer" width="540" />
+  <img src="docs/images/notch-dual-pill.png" alt="Nook Notch widened 384px dual-activity compact pill showing live album artwork and Pomodoro focus timer" width="540" />
 </p>
 
 ## Four Modes, One Compact Surface
@@ -29,35 +29,35 @@ Nook sits cleanly at the top center of your chosen monitor (`screen-saver` z-ord
 Tracks copied text, URLs, code snippets, images (with thumbnails), and files locally. Deduplicates re-copied items, protects pinned snippets, displays numbered slots, and lets you paste the top three items directly from anywhere with `Alt+Shift+1`, `Alt+Shift+2`, and `Alt+Shift+3`.
 
 <p align="center">
-  <img src="docs/images/notch-mode1-clipboard.png" alt="Nook Mode 1 Clipboard Vault with numbered quick-paste slots" width="620" />
+  <img src="docs/images/notch-mode1-clipboard.png" alt="Nook Notch Mode 1 Clipboard Vault with numbered quick-paste slots" width="620" />
 </p>
 
 ### Mode 2 — Workspace & Capture (`Alt+2`)
 Jump between open Windows applications, launch pinned apps or your quick folder, capture fullscreen or drag-to-snip region screenshots, and sample pixel-accurate colors with the built-in screen eyedropper.
 
 <p align="center">
-  <img src="docs/images/notch-mode2-workspace.png" alt="Nook Mode 2 Workspace and Capture tools" width="620" />
+  <img src="docs/images/notch-mode2-workspace.png" alt="Nook Notch Mode 2 Workspace and Capture tools" width="620" />
 </p>
 
 ### Mode 3 — Focus & Media Hub (`Alt+3`)
 Built-in Pomodoro focus and break timer with native Windows notifications, live album art posters and transport controls via Windows SMTC, master volume slider, speaker and microphone mute toggles, and one-click workstation lock.
 
 <p align="center">
-  <img src="docs/images/notch-mode3-focus.png" alt="Nook Mode 3 Focus and Media Hub with live album artwork" width="620" />
+  <img src="docs/images/notch-mode3-focus.png" alt="Nook Notch Mode 3 Focus and Media Hub with live album artwork" width="620" />
 </p>
 
 ### Mode 4 — Tasks Checklist (`Alt+4`)
 Capture, check off, and manage quick to-do items right inside the existing notch layout—zero extra window footprint, persisted locally across restarts and synced live with the Dashboard.
 
 <p align="center">
-  <img src="docs/images/notch-mode4-tasks.png" alt="Nook Mode 4 Tasks Checklist inside the notch" width="620" />
+  <img src="docs/images/notch-mode4-tasks.png" alt="Nook Notch Mode 4 Tasks Checklist inside the notch" width="620" />
 </p>
 
 ### Companion Dashboard & System Tray
 Open the 1080×720 Dashboard from the notch or System Tray to search the full Clipboard Vault, manage tasks, preview the notch live, switch between **Alabaster (Light)** and **Obsidian (Dark)** themes, pick your target monitor, and customize every shortcut.
 
 <p align="center">
-  <img src="docs/images/dashboard-overview.png" alt="Nook Companion Dashboard Overview" width="760" />
+  <img src="docs/images/dashboard-overview.png" alt="Nook Notch Companion Dashboard Overview" width="760" />
 </p>
 
 ## Global Shortcuts
@@ -132,13 +132,13 @@ npm.cmd run dist:portable
 ### Windows 11 Smart App Control Note
 On Windows 11 systems with **Smart App Control** enabled, unsigned local binaries may be blocked by the OS:
 
-- When running locally from source via `Start Nook.vbs` or `npm.cmd start`, Nook uses the signed Electron runtime and automatically falls back to `native/nook-bridge/bridge.py` on Python if an unsigned local `nook-bridge.exe` is blocked (you can also set `NOOK_BRIDGE_MODE=python`).
+- When running locally from source via `Start Nook.vbs` or `npm.cmd start`, Nook Notch uses the signed Electron runtime and automatically falls back to `native/nook-bridge/bridge.py` on Python if an unsigned local `nook-bridge.exe` is blocked (you can also set `NOOK_BRIDGE_MODE=python`).
 - Local `npm.cmd run dist:dir` and `npm.cmd run dist:portable` builds succeed on Smart App Control PCs; `npm.cmd run dist:nsis` invokes a freshly-compiled unsigned NSIS uninstaller-generator stub that Smart App Control blocks locally, so NSIS installers are built cleanly on GitHub Actions `windows-latest` runners (or non-SAC Windows machines).
 - Official signed releases sign `Nook.exe`, `resources/bridge/nook-bridge.exe`, and `Nook-Setup-<version>.exe`.
 
 ## Code Signing & Privacy
 
-Nook is **100% local-first**: clipboard history, screenshots, color picks, media session info, preferences, and tasks stay solely on your device and are never transmitted to any remote server or analytics service.
+Nook Notch is **100% local-first**: clipboard history, screenshots, color picks, media session info, preferences, and tasks stay solely on your device and are never transmitted to any remote server or analytics service.
 
 Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 

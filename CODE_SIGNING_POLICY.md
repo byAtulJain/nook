@@ -1,12 +1,12 @@
-# Code Signing Policy
+# Nook Notch — Code Signing Policy
 
 Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-This document defines the code signing governance, build integrity requirements, signed artifact scope, and user privacy commitments for **Nook** (`https://github.com/byAtulJain/nook`).
+This document defines the code signing governance, build integrity requirements, signed artifact scope, and user privacy commitments for **Nook Notch** (`https://github.com/byAtulJain/nook`).
 
 ## Team Roles
 
-To maintain clear accountability over every signed release of Nook, project roles are assigned as follows:
+To maintain clear accountability over every signed release of Nook Notch, project roles are assigned as follows:
 
 | Role | GitHub Account | Responsibilities |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Additional security controls enforced on team accounts:
 
 ## Build Integrity & Origin Verification
 
-All officially signed Nook binaries are built **exclusively from public source code** in this repository on GitHub-hosted `windows-latest` runners via [`.github/workflows/release.yml`](.github/workflows/release.yml):
+All officially signed Nook Notch binaries are built **exclusively from public source code** in this repository on GitHub-hosted `windows-latest` runners via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
 1. **Automated Verification Before Packaging**: Every release run installs locked dependencies (`npm ci`), runs TypeScript type checking (`npm run typecheck`), compiles the native C# Win32 bridge (`nook-bridge.exe`) and Electron/React bundles (`npm run build`), and runs the full unit test suite (`npm test`).
 2. **SignPath Origin Verification**: Unsigned build artifacts are uploaded directly as GitHub Actions workflow artifacts and submitted to SignPath by their immutable `github-artifact-id`. SignPath verifies the artifact's origin, repository, workflow, and commit directly with GitHub before allowing approval or signing.
@@ -33,7 +33,7 @@ All officially signed Nook binaries are built **exclusively from public source c
 
 ## Signed Artifact Scope
 
-Every official signed release of Nook signs both the inner application executables and the outer Windows installer:
+Every official signed release of Nook Notch signs both the inner application executables and the outer Windows installer:
 
 | Stage | Artifact Path | Description |
 | --- | --- | --- |
@@ -79,13 +79,13 @@ The release workflow in [`.github/workflows/release.yml`](.github/workflows/rele
 
 ## Privacy Policy
 
-Nook operates **100% locally** on the user's Windows device:
+Nook Notch operates **100% locally** on the user's Windows device:
 
 - **No Data Transmission**: Clipboard vault entries (`clipboard-history.json` and `clipboard-cache/`), screenshots, screen color picks, active media session metadata, open window titles, user settings (`settings.json`), and tasks (`tasks.json`) are stored exclusively on the local device and are **never transmitted** to any external server, cloud service, telemetry endpoint, or analytics provider.
-- **No Telemetry or Tracking**: Nook contains no analytics SDKs, crash-reporting uploaders, advertising libraries, or background network calls.
-- **User Control Over Local Data**: All local data resides in standard per-user directories (`%APPDATA%\nook\` and `%USERPROFILE%\Pictures\Nook Captures\` by default) and can be inspected, cleared from within Nook, or deleted at any time.
+- **No Telemetry or Tracking**: Nook Notch contains no analytics SDKs, crash-reporting uploaders, advertising libraries, or background network calls.
+- **User Control Over Local Data**: All local data resides in standard per-user directories (`%APPDATA%\nook\` and `%USERPROFILE%\Pictures\Nook Captures\` by default) and can be inspected, cleared from within Nook Notch, or deleted at any time.
 
 ## License & Security
 
-- Nook is open-source software licensed under the [MIT License](LICENSE).
-- To learn about Nook's Windows API hooks and how to privately report a security issue, see [SECURITY.md](SECURITY.md).
+- Nook Notch is open-source software licensed under the [MIT License](LICENSE).
+- To learn about Nook Notch's Windows API hooks and how to privately report a security issue, see [SECURITY.md](SECURITY.md).

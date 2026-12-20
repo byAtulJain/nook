@@ -1,7 +1,7 @@
 {
   "name": "nook",
   "version": "1.0.0",
-  "description": "Nook — Sleek Windows top-of-screen dynamic notch utility",
+  "description": "Nook Notch — lightweight, local-first Windows top-edge dynamic notch utility",
   "private": false,
   "main": "dist/main/index.js",
   "author": "Atul Jain (https://github.com/byAtulJain)",

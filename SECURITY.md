@@ -1,8 +1,8 @@
-# Security Policy
+# Nook Notch — Security Policy
 
 ## Supported Versions
 
-Security fixes are provided for the latest release of Nook on Windows 10/11 (x64):
+Security fixes are provided for the latest release of Nook Notch on Windows 10/11 (x64):
 
 | Version | Supported |
 | --- | --- |
@@ -21,7 +21,7 @@ When reporting an issue, please include:
 
 - A clear description of the vulnerability and its potential impact.
 - Step-by-step reproduction instructions or a minimal proof of concept.
-- Your Windows version, Nook version, and whether you ran the installed build or built from source.
+- Your Windows version, Nook Notch version, and whether you ran the installed build or built from source.
 
 ### Response Expectations
 
@@ -31,7 +31,7 @@ When reporting an issue, please include:
 
 ## Security Model & Windows API Usage
 
-Nook runs entirely in standard user space (**no administrator privileges / UAC elevation required**) and makes **zero outbound network connections**. Because Nook is a desktop productivity utility that integrates tightly with Windows, its native bridge (`native/nook-bridge/`, compiled to `nook-bridge.exe` with an automatic Python fallback `bridge.py`) uses specific Win32 and WinRT APIs. Each capability is strictly scoped to its documented feature:
+Nook Notch runs entirely in standard user space (**no administrator privileges / UAC elevation required**) and makes **zero outbound network connections**. Because Nook Notch is a desktop productivity utility that integrates tightly with Windows, its native bridge (`native/nook-bridge/`, compiled to `nook-bridge.exe` with an automatic Python fallback `bridge.py`) uses specific Win32 and WinRT APIs. Each capability is strictly scoped to its documented feature:
 
 ### 1. Global Hotkeys (`WH_KEYBOARD_LL`)
 - **Source**: `native/nook-bridge/KeyboardHook.cs`
@@ -51,7 +51,7 @@ Nook runs entirely in standard user space (**no administrator privileges / UAC e
 ### 4. Media & Audio Integration (Windows SMTC & Core Audio)
 - **Source**: `native/nook-bridge/MediaAudioController.cs`
 - **Purpose**: Reads local playback metadata and album artwork from Windows System Media Transport Controls (`GlobalSystemMediaTransportControlsSessionManager`) and controls local master speaker volume and microphone mute state via Windows Core Audio (`IMMDeviceEnumerator` / `IAudioEndpointVolume`).
-- **Privacy guarantee**: Nook never records microphone audio or inspects media streams—it only reads/toggles endpoint volume and mute state and forwards standard playback transport commands (play/pause, next, previous).
+- **Privacy guarantee**: Nook Notch never records microphone audio or inspects media streams—it only reads/toggles endpoint volume and mute state and forwards standard playback transport commands (play/pause, next, previous).
 
 ### 5. Window Management, Capture & Local Storage
 - **Source**: `native/nook-bridge/WindowManager.cs`, `src/main/screenshotService.ts`, `src/main/settingsStore.ts`, `src/main/tasksStore.ts`

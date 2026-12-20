@@ -114,8 +114,21 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.release_tag }}
-          name: Nook ${{ steps.meta.outputs.release_tag }}
+          name: Nook Notch ${{ steps.meta.outputs.release_tag }}
           generate_release_notes: true
+          body: |
+            ## Nook Notch ${{ steps.meta.outputs.release_tag }}
+
+            Lightweight, local-first Windows top-edge dynamic notch utility.
+
+            ### Downloads & Verification
+            - **Installer**: `Nook-Setup-${{ steps.meta.outputs.version }}.exe`
+            - **Portable**: `Nook-Portable.exe`
+            - **Checksums**: Verify SHA-256 hashes against `SHA256SUMS.txt`
+
+            ### Code Signing
+            Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+            See [CODE_SIGNING_POLICY.md](https://github.com/byAtulJain/nook/blob/main/CODE_SIGNING_POLICY.md) and [SECURITY.md](https://github.com/byAtulJain/nook/blob/main/SECURITY.md).
           files: |
             release/Nook-Setup-${{ steps.meta.outputs.version }}.exe
             release/Nook-Portable.exe
@@ -403,8 +416,20 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.build-unpacked.outputs.release-tag }}
-          name: Nook ${{ needs.build-unpacked.outputs.release-tag }}
+          name: Nook Notch ${{ needs.build-unpacked.outputs.release-tag }}
           generate_release_notes: true
+          body: |
+            ## Nook Notch ${{ needs.build-unpacked.outputs.release-tag }}
+
+            Lightweight, local-first Windows top-edge dynamic notch utility.
+
+            ### Downloads & Verification
+            - **Signed Installer**: `Nook-Setup-${{ needs.build-unpacked.outputs.version }}.exe` (includes Authenticode-signed `Nook.exe` and `resources/bridge/nook-bridge.exe`)
+            - **Checksums**: Verify SHA-256 hashes against `SHA256SUMS.txt`
+
+            ### Code Signing
+            Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+            See [CODE_SIGNING_POLICY.md](https://github.com/byAtulJain/nook/blob/main/CODE_SIGNING_POLICY.md) and [SECURITY.md](https://github.com/byAtulJain/nook/blob/main/SECURITY.md).
           files: |
             release-assets/Nook-Setup-${{ needs.build-unpacked.outputs.version }}.exe
             release-assets/SHA256SUMS.txt
