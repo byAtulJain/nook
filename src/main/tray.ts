@@ -8,6 +8,7 @@ export interface TrayControllerOptions {
   onToggleVisibility: () => void;
   onSelectMode: (mode: NotchMode) => void;
   onOpenDashboard: () => void;
+  onStartTutorial: () => void;
   onTogglePauseHotkeys: () => void;
   onQuit: () => void;
 }
@@ -82,6 +83,10 @@ export class TrayController {
       {
         label: 'Open Dashboard',
         click: () => this.options.onOpenDashboard(),
+      },
+      {
+        label: 'Interactive Tutorial',
+        click: () => this.options.onStartTutorial(),
       },
       {
         label: hk.paused ? 'Resume Hotkeys' : 'Pause Hotkeys',

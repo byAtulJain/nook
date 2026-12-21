@@ -630,12 +630,18 @@ export const NotchApp: React.FC = () => {
     ? NOTCH_DIMENSIONS.expandedHeight
     : NOTCH_DIMENSIONS.collapsedHeight;
 
+  const isCompactHighlighted =
+    !runtime.expanded && runtime.tutorialHighlight === 'compact';
+  const isControlsHighlighted = runtime.tutorialHighlight === 'controls';
+
   return (
     <div className="notch-stage">
       <div
         className={`notch-chassis ${runtime.expanded ? 'is-expanded' : 'is-compact'} ${
           isDualCompact ? 'is-compact-wide' : ''
-        } ${runtime.visible ? '' : 'is-hidden'}`}
+        } ${isCompactHighlighted ? 'is-tutorial-highlight' : ''} ${
+          runtime.visible ? '' : 'is-hidden'
+        }`}
         style={{ width: chassisWidth, height: chassisHeight }}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
@@ -647,6 +653,7 @@ export const NotchApp: React.FC = () => {
             focus={focus}
             media={media}
             hotkeys={settings.hotkeys}
+            tutorialHighlight={isCompactHighlighted}
             onExpand={handleExpand}
           />
         ) : (
@@ -667,6 +674,7 @@ export const NotchApp: React.FC = () => {
                 <nav className="mode-switcher" aria-label="Notch Modes">
                   {MODE_TABS.map((tab) => {
                     const isActive = runtime.activeMode === tab.mode;
+                    const isTutorialTarget = runtime.tutorialHighlight === `mode-${tab.mode}`;
                     const shortcut =
                       tab.mode === 1
                         ? settings.hotkeys.mode1
@@ -681,7 +689,7 @@ export const NotchApp: React.FC = () => {
                         type="button"
                         className={`mode-pill mode-${tab.mode} ${
                           isActive ? 'is-active' : 'is-compact-tab'
-                        }`}
+                        }${isTutorialTarget ? ' is-tutorial-highlight' : ''}`}
                         onClick={() => handleSetMode(tab.mode)}
                         aria-pressed={isActive}
                         aria-label={`${tab.label} (${shortcut})`}
@@ -701,7 +709,11 @@ export const NotchApp: React.FC = () => {
                 </nav>
               </div>
 
-              <div className="notch-header-right">
+              <div
+                className={`notch-header-right${
+                  isControlsHighlighted ? ' is-tutorial-highlight' : ''
+                }`}
+              >
                 <button
                   type="button"
                   className={`header-icon-btn ${runtime.pinnedOpen ? 'is-pinned' : ''}`}

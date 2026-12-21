@@ -172,6 +172,7 @@ export class BridgeClient extends EventEmitter<BridgeClientEvents> {
         ...process.env,
         PYTHONUTF8: '1',
         PYTHONUNBUFFERED: '1',
+        PYTHONDONTWRITEBYTECODE: '1',
       };
       const customPython = process.env.NOOK_PYTHON_PATH?.trim();
       queue.push({

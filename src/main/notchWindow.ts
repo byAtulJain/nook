@@ -18,6 +18,7 @@ import type {
   OverlayRegionRect,
   OverlayWindowConfigResult,
   ToastTone,
+  TutorialHighlightTarget,
   WatchOutsideRectResult,
 } from '../shared/types';
 import type { RendererTarget } from './paths';
@@ -646,6 +647,14 @@ export class NotchWindowController {
   setBridgeStatus(status: BridgeStatus): void {
     this.runtime.bridgeStatus = { ...status };
     this.emitRuntime();
+  }
+
+  setTutorialHighlight(target: TutorialHighlightTarget): NotchRuntimeState {
+    if (this.runtime.tutorialHighlight !== target) {
+      this.runtime.tutorialHighlight = target;
+      this.emitRuntime();
+    }
+    return this.getRuntimeState();
   }
 
   setCompactWide(wide: boolean): void {

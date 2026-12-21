@@ -34,6 +34,7 @@ describe('SettingsStore', () => {
     expect(settings.pinnedApps).toEqual(DEFAULT_PINNED_APPS);
     expect(settings.focusMinutes).toBe(25);
     expect(settings.breakMinutes).toBe(5);
+    expect(settings.onboardingCompleted).toBe(false);
   });
 
   it('merges partial persisted settings with defaults and sanitizes invalid values', () => {
@@ -281,5 +282,34 @@ describe('SettingsStore', () => {
 
     const reset = reloaded.reset();
     expect(reset.hotkeys.mode4).toBe('Alt+4');
+  });
+
+  it('defaults onboardingCompleted to false, persists completion across reloads, and resets cleanly', () => {
+    fs.writeFileSync(
+      settingsFilePath,
+      JSON.stringify({
+        theme: 'dark',
+        onboardingCompleted: 'not-a-boolean',
+      }),
+      'utf8'
+    );
+
+    const store = new SettingsStore({
+      filePath: settingsFilePath,
+      defaultCaptureDir,
+    });
+    expect(store.get().onboardingCompleted).toBe(false);
+
+    const completed = store.update({ onboardingCompleted: true });
+    expect(completed.onboardingCompleted).toBe(true);
+
+    const reloaded = new SettingsStore({
+      filePath: settingsFilePath,
+      defaultCaptureDir,
+    });
+    expect(reloaded.get().onboardingCompleted).toBe(true);
+
+    const reset = reloaded.reset();
+    expect(reset.onboardingCompleted).toBe(false);
   });
 });

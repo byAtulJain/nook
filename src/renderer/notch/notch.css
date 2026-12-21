@@ -2021,3 +2021,64 @@ input:focus-visible {
   padding: 12px 16px;
   text-align: center;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Interactive Tutorial Target Highlight (Flat Terracotta Ring — Zero Glow)   */
+/* -------------------------------------------------------------------------- */
+
+@keyframes nook-tutorial-border-pulse {
+  0%,
+  100% {
+    border-color: var(--nook-terracotta);
+  }
+  50% {
+    border-color: var(--nook-terracotta-text);
+  }
+}
+
+@keyframes nook-tutorial-ring-pulse {
+  0%,
+  100% {
+    outline-color: var(--nook-terracotta);
+    border-color: var(--nook-terracotta);
+  }
+  50% {
+    outline-color: var(--nook-terracotta-text);
+    border-color: var(--nook-terracotta-text);
+  }
+}
+
+.notch-chassis.is-compact.is-tutorial-highlight {
+  border-width: 2px;
+  border-style: solid;
+  border-color: var(--nook-terracotta);
+  border-top: none;
+  animation: nook-tutorial-border-pulse 1.5s ease-in-out infinite;
+}
+
+.compact-pill.is-tutorial-highlight .compact-keycap {
+  border-color: var(--nook-terracotta);
+  color: var(--nook-text-primary);
+}
+
+.mode-pill.is-tutorial-highlight {
+  border-color: var(--nook-terracotta);
+  outline: 2px solid var(--nook-terracotta);
+  outline-offset: 1px;
+  animation: nook-tutorial-ring-pulse 1.5s ease-in-out infinite;
+}
+
+.notch-header-right.is-tutorial-highlight {
+  border-radius: 10px;
+  outline: 2px solid var(--nook-terracotta);
+  outline-offset: 3px;
+  animation: nook-tutorial-ring-pulse 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notch-chassis.is-compact.is-tutorial-highlight,
+  .mode-pill.is-tutorial-highlight,
+  .notch-header-right.is-tutorial-highlight {
+    animation: none;
+  }
+}

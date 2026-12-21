@@ -1,5 +1,5 @@
 import React from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Compass, RefreshCw } from 'lucide-react';
 import type {
   AudioState,
   ClipboardEntry,
@@ -71,6 +71,7 @@ interface OverviewViewProps {
   onToggleVisibility: () => void;
   onUpdateSettings: (patch: NookSettingsPatch) => void;
   onRestartBridge: () => void;
+  onStartTutorial: () => void;
 }
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
@@ -88,6 +89,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onToggleVisibility,
   onUpdateSettings,
   onRestartBridge,
+  onStartTutorial,
 }) => {
   const { bridgeStatus } = runtime;
 
@@ -116,11 +118,24 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   return (
     <div className="nook-stack">
-      <header className="nook-page-header">
-        <h1 className="nook-page-title">Overview</h1>
-        <p className="nook-page-subtitle">
-          Test the live top-edge notch, switch modes, and check the native Windows bridge.
-        </p>
+      <header className="nook-page-header nook-page-header-row">
+        <div className="nook-page-header-text">
+          <h1 className="nook-page-title">Overview</h1>
+          <p className="nook-page-subtitle">
+            Test the live top-edge notch, switch modes, and check the native Windows bridge.
+          </p>
+        </div>
+        <div className="nook-page-header-actions">
+          <button
+            type="button"
+            className="nook-btn"
+            onClick={onStartTutorial}
+            title="Replay the interactive hands-on guide pointing at your live Notch"
+          >
+            <Compass size={14} />
+            <span>Hands-On Tour</span>
+          </button>
+        </div>
       </header>
 
       <LiveNotchPreview

@@ -3,9 +3,11 @@ name: Release
 # Supports two modes automatically via GitHub Repository Variable `SIGNPATH_ENABLED`:
 #
 # 1. Pre-approval unsigned release (default when `vars.SIGNPATH_ENABLED != 'true'`):
-#    Builds on windows-latest, runs typecheck/build/test, packages both
-#    Nook-Setup-<version>.exe (NSIS) and Nook-Portable.exe + SHA256SUMS.txt,
-#    and publishes a GitHub Release.
+#    Builds on windows-latest, runs typecheck/build/test, packages
+#    Nook-Setup-<version>.exe (NSIS), Nook-Portable.exe, and
+#    Nook-Notch-<version>.appx (Microsoft Store MSIX/AppX) + SHA256SUMS.txt,
+#    verifies the AppX manifest, uploads the Store package artifact, and
+#    publishes a GitHub Release.
 #
 # 2. Two-Stage SignPath Foundation EV code signing (`vars.SIGNPATH_ENABLED == 'true'`):
 #    Configure in GitHub Settings -> Secrets and variables -> Actions:
@@ -86,8 +88,67 @@ jobs:
       - name: Run unit tests
         run: npm test
 
-      - name: Package NSIS installer and Portable executable
-        run: npx electron-builder --win nsis portable --publish never
+      - name: Package NSIS installer, Portable executable, and Microsoft Store AppX
+        run: npx electron-builder --win nsis portable appx --publish never
+
+      - name: Verify AppX manifest and packaged binaries
+        shell: pwsh
+        env:
+          NOOK_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $appxPath = Join-Path (Resolve-Path 'release').Path "Nook-Notch-$($env:NOOK_VERSION).appx"
+          if (-not (Test-Path $appxPath)) {
+            throw "Expected AppX package not found: $appxPath"
+          }
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($appxPath)
+          try {
+            $manifestEntry = $zip.GetEntry('AppxManifest.xml')
+            if (-not $manifestEntry) {
+              throw "AppxManifest.xml not found inside $appxPath"
+            }
+            $reader = New-Object System.IO.StreamReader($manifestEntry.Open())
+            try {
+              $manifestXml = $reader.ReadToEnd()
+            } finally {
+              $reader.Dispose()
+            }
+            Write-Host "=== AppxManifest.xml ==="
+            Write-Host $manifestXml
+            Write-Host "========================"
+
+            $requiredTokens = @(
+              'byAtulJain.NookNotch',
+              'CN=3143BE9E-99A7-44EF-8B70-B71F984F2F1A',
+              'byAtulJain',
+              'Nook Notch',
+              'NookNotch',
+              'runFullTrust'
+            )
+            foreach ($token in $requiredTokens) {
+              if (-not $manifestXml.Contains($token)) {
+                throw "AppxManifest.xml verification failed: missing required value '$token'"
+              }
+            }
+
+            $entryNames = @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
+            foreach ($requiredFile in @('app/Nook.exe', 'app/resources/bridge/nook-bridge.exe')) {
+              if ($entryNames -notcontains $requiredFile) {
+                throw "AppX archive verification failed: missing required binary '$requiredFile'"
+              }
+            }
+            Write-Host "Verified AppxManifest.xml identity, capabilities, and packaged binaries."
+          } finally {
+            $zip.Dispose()
+          }
+
+      - name: Upload Microsoft Store AppX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store-appx
+          path: release/Nook-Notch-${{ steps.meta.outputs.version }}.appx
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Generate SHA256SUMS.txt
         shell: pwsh
@@ -96,7 +157,8 @@ jobs:
         run: |
           $files = @(
             "Nook-Setup-$($env:NOOK_VERSION).exe",
-            'Nook-Portable.exe'
+            'Nook-Portable.exe',
+            "Nook-Notch-$($env:NOOK_VERSION).appx"
           )
           $lines = foreach ($file in $files) {
             $fullPath = Join-Path 'release' $file
@@ -122,16 +184,18 @@ jobs:
             Lightweight, local-first Windows top-edge dynamic notch utility.
 
             ### Downloads & Verification
+            - **Microsoft Store Package (MSIX/AppX)**: `Nook-Notch-${{ steps.meta.outputs.version }}.appx` (unsigned Store submission package; signed by Microsoft upon Store certification)
             - **Installer**: `Nook-Setup-${{ steps.meta.outputs.version }}.exe`
             - **Portable**: `Nook-Portable.exe`
             - **Checksums**: Verify SHA-256 hashes against `SHA256SUMS.txt`
 
-            ### Code Signing
-            Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-            See [CODE_SIGNING_POLICY.md](https://github.com/byAtulJain/nook/blob/main/CODE_SIGNING_POLICY.md) and [SECURITY.md](https://github.com/byAtulJain/nook/blob/main/SECURITY.md).
+            ### Build Transparency & Privacy
+            All release artifacts are built directly from public source code in GitHub Actions. Nook Notch is 100% local-first with zero telemetry or cloud transmission.
+            See [PRIVACY.md](https://github.com/byAtulJain/nook/blob/main/PRIVACY.md), [SECURITY.md](https://github.com/byAtulJain/nook/blob/main/SECURITY.md), and [CODE_SIGNING_POLICY.md](https://github.com/byAtulJain/nook/blob/main/CODE_SIGNING_POLICY.md).
           files: |
             release/Nook-Setup-${{ steps.meta.outputs.version }}.exe
             release/Nook-Portable.exe
+            release/Nook-Notch-${{ steps.meta.outputs.version }}.appx
             release/SHA256SUMS.txt
 
   # ===========================================================================

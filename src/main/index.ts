@@ -47,6 +47,8 @@ import type {
   OpenWindowInfo,
   PinnedApp,
   TodoTask,
+  TutorialState,
+  TutorialStepId,
 } from '../shared/types';
 import { BridgeClient } from './bridgeClient';
 import { CaptureWindowController } from './captureWindow';
@@ -65,6 +67,7 @@ import { ScreenshotService } from './screenshotService';
 import { SettingsStore } from './settingsStore';
 import { TasksStore } from './tasksStore';
 import { TrayController } from './tray';
+import { TutorialWindowController } from './tutorialWindow';
 
 // ---------------------------------------------------------------------------
 // CLI flags & environment configuration
@@ -99,7 +102,13 @@ const isHeadlessTest =
 // Single-instance lock
 // ---------------------------------------------------------------------------
 
-app.setAppUserModelId('com.nook.notch');
+const isPackagedStoreApp =
+  Boolean(process.windowsStore) ||
+  (app.isPackaged && /\\WindowsApps\\/i.test(process.execPath));
+
+if (!isPackagedStoreApp) {
+  app.setAppUserModelId('com.nook.notch');
+}
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
@@ -120,6 +129,7 @@ let bridgeClient: BridgeClient;
 let notchWindow: NotchWindowController;
 let captureWindow: CaptureWindowController;
 let dashboardWindow: DashboardWindowController;
+let tutorialWindow: TutorialWindowController;
 let focusTimer: FocusTimerEngine;
 let screenshotService: ScreenshotService;
 let trayController: TrayController;
@@ -130,10 +140,12 @@ let cachedAudio: AudioState = { ...DEFAULT_AUDIO_STATE };
 
 let foregroundRefreshTimer: NodeJS.Timeout | null = null;
 let smokeExitTimer: NodeJS.Timeout | null = null;
+let tutorialAutoStartTimer: NodeJS.Timeout | null = null;
 
 function broadcast(channel: string, payload: unknown): void {
   notchWindow?.send(channel, payload);
   dashboardWindow?.send(channel, payload);
+  tutorialWindow?.send(channel, payload);
 }
 
 function syncCompactDualActivity(): void {
@@ -414,6 +426,7 @@ function applySettingsSideEffects(prev: NookSettings, next: NookSettings): void 
 
   if (prev.displayId !== next.displayId) {
     notchWindow.reposition();
+    tutorialWindow?.reposition();
   }
 
   if (prev.theme !== next.theme) {
@@ -441,6 +454,7 @@ function registerIpcHandlers(): void {
       focus: focusTimer.getState(),
       tasks: tasksStore.getAll(),
       displays: listDisplays(),
+      tutorial: tutorialWindow.getState(),
     };
   });
 
@@ -449,6 +463,7 @@ function registerIpcHandlers(): void {
     IPC_CHANNELS.NOTCH_SET_MODE,
     async (_event, mode: NotchMode): Promise<NotchRuntimeState> => {
       const state = notchWindow.setMode(mode);
+      tutorialWindow?.notifyNotchRuntime(state);
       if (mode === 2) {
         void refreshOpenWindows();
       } else if (mode === 3) {
@@ -782,7 +797,9 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.FOCUS_START, async (): Promise<FocusTimerState> => {
-    return focusTimer.start();
+    const state = focusTimer.start();
+    tutorialWindow?.notifyFocusStarted();
+    return state;
   });
 
   ipcMain.handle(IPC_CHANNELS.FOCUS_PAUSE, async (): Promise<FocusTimerState> => {
@@ -820,7 +837,11 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
     IPC_CHANNELS.TASKS_ADD,
     async (_event, text: string): Promise<TodoTask | null> => {
-      return tasksStore.add(text);
+      const added = tasksStore.add(text);
+      if (added) {
+        tutorialWindow?.notifyTaskAdded();
+      }
+      return added;
     }
   );
 
@@ -840,6 +861,38 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.TASKS_CLEAR_COMPLETED, async (): Promise<TodoTask[]> => {
     return tasksStore.clearCompleted();
+  });
+
+  // Hands-on Tutorial
+  ipcMain.handle(IPC_CHANNELS.TUTORIAL_GET, async (): Promise<TutorialState> => {
+    return tutorialWindow.getState();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.TUTORIAL_START, async (): Promise<TutorialState> => {
+    return tutorialWindow.start();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.TUTORIAL_NEXT, async (): Promise<TutorialState> => {
+    return tutorialWindow.next();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.TUTORIAL_PREV, async (): Promise<TutorialState> => {
+    return tutorialWindow.prev();
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.TUTORIAL_GOTO,
+    async (_event, step: TutorialStepId): Promise<TutorialState> => {
+      return tutorialWindow.goToStep(step);
+    }
+  );
+
+  ipcMain.handle(IPC_CHANNELS.TUTORIAL_FINISH, async (): Promise<TutorialState> => {
+    return tutorialWindow.finish();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.TUTORIAL_SKIP, async (): Promise<TutorialState> => {
+    return tutorialWindow.skip();
   });
 
   // Settings & System
@@ -978,8 +1031,13 @@ async function performCleanup(): Promise<void> {
     clearTimeout(foregroundRefreshTimer);
     foregroundRefreshTimer = null;
   }
+  if (tutorialAutoStartTimer) {
+    clearTimeout(tutorialAutoStartTimer);
+    tutorialAutoStartTimer = null;
+  }
 
   focusTimer?.dispose();
+  tutorialWindow?.dispose();
   captureWindow?.dispose();
   notchWindow?.dispose();
   dashboardWindow?.dispose();
@@ -1062,6 +1120,10 @@ if (gotSingleInstanceLock) {
       getSettings: () => settingsStore.get(),
       onRuntimeChanged: (state) => {
         broadcast(IPC_CHANNELS.EVENT_RUNTIME_CHANGED, state);
+        tutorialWindow?.notifyNotchRuntime(state);
+      },
+      onDisplaysChanged: () => {
+        tutorialWindow?.reposition();
       },
       bridgeClient,
       getPreloadPath,
@@ -1073,6 +1135,33 @@ if (gotSingleInstanceLock) {
     dashboardWindow = new DashboardWindowController({
       getSettings: () => settingsStore.get(),
       isQuitting: () => isQuitting,
+    });
+
+    tutorialWindow = new TutorialWindowController({
+      notchWindow,
+      onStateChanged: (state) => {
+        broadcast(IPC_CHANNELS.EVENT_TUTORIAL_CHANGED, state);
+      },
+      onCompleteOnboarding: () => {
+        const prev = settingsStore.get();
+        if (!prev.onboardingCompleted) {
+          const next = settingsStore.update({ onboardingCompleted: true });
+          applySettingsSideEffects(prev, next);
+        }
+      },
+      onBeforeStart: () => {
+        if (tutorialAutoStartTimer) {
+          clearTimeout(tutorialAutoStartTimer);
+          tutorialAutoStartTimer = null;
+        }
+        const dashWin = dashboardWindow?.getBrowserWindow();
+        if (dashWin && !dashWin.isDestroyed() && dashWin.isVisible() && !dashWin.isMinimized()) {
+          dashWin.minimize();
+        }
+      },
+      bridgeClient,
+      getPreloadPath,
+      getRendererTarget: () => getRendererTarget('tutorial'),
     });
 
     const initialSettings = settingsStore.get();
@@ -1117,6 +1206,9 @@ if (gotSingleInstanceLock) {
       onOpenDashboard: () => {
         dashboardWindow.show();
       },
+      onStartTutorial: () => {
+        tutorialWindow.start();
+      },
       onTogglePauseHotkeys: () => {
         const prev = settingsStore.get();
         const next = settingsStore.update({
@@ -1144,6 +1236,7 @@ if (gotSingleInstanceLock) {
       const currentSettings = settingsStore.get();
       void bridgeClient.setHotkeys(currentSettings.hotkeys);
       notchWindow.onBridgeReady();
+      tutorialWindow?.onBridgeReady();
       void refreshOpenWindows();
       void refreshMedia();
       void refreshAudio();
@@ -1182,7 +1275,10 @@ if (gotSingleInstanceLock) {
     });
 
     bridgeClient.on('clipboard-change', (evt) => {
-      clipboardStore.addFromBridgeEvent(evt);
+      const added = clipboardStore.addFromBridgeEvent(evt);
+      if (added) {
+        tutorialWindow?.notifyClipboardAdded();
+      }
     });
 
     bridgeClient.on('foreground-changed', () => {
@@ -1219,11 +1315,30 @@ if (gotSingleInstanceLock) {
     registerIpcHandlers();
 
     // Launch core UI & native helper
-    notchWindow.create();
+    const shouldAutoStartTutorial =
+      !settingsStore.get().onboardingCompleted &&
+      !isHeadlessTest &&
+      !startMinimized &&
+      !process.argv.includes('--skip-tutorial');
+
+    const notchWin = notchWindow.create();
     trayController.create();
 
-    if (!startMinimized && !isHeadlessTest) {
+    if (!startMinimized && !isHeadlessTest && !shouldAutoStartTutorial) {
       dashboardWindow.show();
+    }
+
+    if (shouldAutoStartTutorial) {
+      notchWin.once('ready-to-show', () => {
+        if (isQuitting || cleanupCompleted) return;
+        tutorialAutoStartTimer = setTimeout(() => {
+          tutorialAutoStartTimer = null;
+          if (isQuitting || cleanupCompleted) return;
+          if (!settingsStore.get().onboardingCompleted && !tutorialWindow.getState().active) {
+            tutorialWindow.start();
+          }
+        }, 850);
+      });
     }
 
     bridgeClient.start();

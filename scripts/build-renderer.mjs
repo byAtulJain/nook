@@ -59,6 +59,24 @@ const PAGES = [
         -webkit-user-select: none;
       }`,
   },
+  {
+    name: 'tutorial',
+    entry: resolve(rootDir, 'src/renderer/tutorial/main.tsx'),
+    htmlFile: 'index-tutorial.html',
+    title: '',
+    inlineStyle: `      html,
+      body,
+      #root {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        user-select: none;
+        -webkit-user-select: none;
+      }`,
+  },
 ];
 
 function renderHtml({ title, inlineStyle, cssHref, jsSrc }) {

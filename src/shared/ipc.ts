@@ -21,6 +21,8 @@ import type {
   OpenWindowInfo,
   PinnedApp,
   TodoTask,
+  TutorialState,
+  TutorialStepId,
 } from './types';
 
 export const IPC_CHANNELS = {
@@ -85,6 +87,15 @@ export const IPC_CHANNELS = {
   TASKS_DELETE: 'nook:tasks:delete',
   TASKS_CLEAR_COMPLETED: 'nook:tasks:clear-completed',
 
+  // Hands-on Tutorial
+  TUTORIAL_GET: 'nook:tutorial:get',
+  TUTORIAL_START: 'nook:tutorial:start',
+  TUTORIAL_NEXT: 'nook:tutorial:next',
+  TUTORIAL_PREV: 'nook:tutorial:prev',
+  TUTORIAL_GOTO: 'nook:tutorial:goto',
+  TUTORIAL_FINISH: 'nook:tutorial:finish',
+  TUTORIAL_SKIP: 'nook:tutorial:skip',
+
   // Settings & System
   SETTINGS_GET: 'nook:settings:get',
   SETTINGS_UPDATE: 'nook:settings:update',
@@ -109,6 +120,7 @@ export const IPC_CHANNELS = {
   EVENT_TASKS_CHANGED: 'nook:event:tasks-changed',
   EVENT_CAPTURE_SESSION: 'nook:event:capture-session',
   EVENT_DASHBOARD_TAB: 'nook:event:dashboard-tab',
+  EVENT_TUTORIAL_CHANGED: 'nook:event:tutorial-changed',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -197,6 +209,15 @@ export interface NookApi {
   deleteTask(id: string): Promise<TodoTask[]>;
   clearCompletedTasks(): Promise<TodoTask[]>;
 
+  // Hands-on Tutorial
+  getTutorial(): Promise<TutorialState>;
+  startTutorial(): Promise<TutorialState>;
+  nextTutorialStep(): Promise<TutorialState>;
+  prevTutorialStep(): Promise<TutorialState>;
+  goToTutorialStep(step: TutorialStepId): Promise<TutorialState>;
+  finishTutorial(): Promise<TutorialState>;
+  skipTutorial(): Promise<TutorialState>;
+
   // Settings & System
   getSettings(): Promise<NookSettings>;
   updateSettings(patch: NookSettingsPatch): Promise<NookSettings>;
@@ -221,6 +242,7 @@ export interface NookApi {
   onTasksChanged(listener: (tasks: TodoTask[]) => void): Unsubscribe;
   onCaptureSession(listener: (session: CaptureSessionPayload) => void): Unsubscribe;
   onDashboardTab(listener: (tab: DashboardTab) => void): Unsubscribe;
+  onTutorialChanged(listener: (state: TutorialState) => void): Unsubscribe;
 }
 
 declare global {

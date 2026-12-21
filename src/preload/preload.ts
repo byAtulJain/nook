@@ -30,6 +30,8 @@ import type {
   OpenWindowInfo,
   PinnedApp,
   TodoTask,
+  TutorialState,
+  TutorialStepId,
 } from '../shared/types';
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): Unsubscribe {
@@ -158,6 +160,16 @@ const api: NookApi = {
   clearCompletedTasks: (): Promise<TodoTask[]> =>
     ipcRenderer.invoke(IPC_CHANNELS.TASKS_CLEAR_COMPLETED),
 
+  // Hands-on Tutorial
+  getTutorial: (): Promise<TutorialState> => ipcRenderer.invoke(IPC_CHANNELS.TUTORIAL_GET),
+  startTutorial: (): Promise<TutorialState> => ipcRenderer.invoke(IPC_CHANNELS.TUTORIAL_START),
+  nextTutorialStep: (): Promise<TutorialState> => ipcRenderer.invoke(IPC_CHANNELS.TUTORIAL_NEXT),
+  prevTutorialStep: (): Promise<TutorialState> => ipcRenderer.invoke(IPC_CHANNELS.TUTORIAL_PREV),
+  goToTutorialStep: (step: TutorialStepId): Promise<TutorialState> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TUTORIAL_GOTO, step),
+  finishTutorial: (): Promise<TutorialState> => ipcRenderer.invoke(IPC_CHANNELS.TUTORIAL_FINISH),
+  skipTutorial: (): Promise<TutorialState> => ipcRenderer.invoke(IPC_CHANNELS.TUTORIAL_SKIP),
+
   // Settings & System
   getSettings: (): Promise<NookSettings> =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET),
@@ -203,6 +215,8 @@ const api: NookApi = {
     subscribe<CaptureSessionPayload>(IPC_CHANNELS.EVENT_CAPTURE_SESSION, listener),
   onDashboardTab: (listener: (tab: DashboardTab) => void): Unsubscribe =>
     subscribe<DashboardTab>(IPC_CHANNELS.EVENT_DASHBOARD_TAB, listener),
+  onTutorialChanged: (listener: (state: TutorialState) => void): Unsubscribe =>
+    subscribe<TutorialState>(IPC_CHANNELS.EVENT_TUTORIAL_CHANGED, listener),
 };
 
 contextBridge.exposeInMainWorld('nook', api);

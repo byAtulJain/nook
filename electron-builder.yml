@@ -4,6 +4,7 @@ asar: true
 asarUnpack:
   - "assets/icons/**/*"
 directories:
+  buildResources: build
   output: release
 files:
   - "dist/**/*"
@@ -39,3 +40,14 @@ nsis:
   artifactName: "Nook-Setup-${version}.exe"
 portable:
   artifactName: "Nook-Portable.exe"
+appx:
+  identityName: "byAtulJain.NookNotch"
+  publisher: "CN=3143BE9E-99A7-44EF-8B70-B71F984F2F1A"
+  publisherDisplayName: "byAtulJain"
+  displayName: "Nook Notch"
+  applicationId: "NookNotch"
+  backgroundColor: "#141413"
+  showNameOnTiles: false
+  minVersion: "10.0.17763.0"
+  maxVersionTested: "10.0.22621.0"
+  artifactName: "Nook-Notch-${version}.appx"

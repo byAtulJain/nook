@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Compass,
   FolderOpen,
   Moon,
   Plus,
@@ -20,6 +21,7 @@ interface PreferencesViewProps {
   onAddApplication: () => void;
   onRemovePinnedApp: (id: string) => void;
   onReorderPinnedApps: (ids: string[]) => void;
+  onStartTutorial: () => void;
 }
 
 function getAppMonogram(name: string): string {
@@ -39,6 +41,7 @@ export const PreferencesView: React.FC<PreferencesViewProps> = ({
   onAddApplication,
   onRemovePinnedApp,
   onReorderPinnedApps,
+  onStartTutorial,
 }) => {
   useEffect(() => {
     onRefreshDisplays();
@@ -147,6 +150,21 @@ export const PreferencesView: React.FC<PreferencesViewProps> = ({
                 </option>
               ))}
             </select>
+          </div>
+        </div>
+
+        <div className="nook-row">
+          <div className="nook-row-info">
+            <div className="nook-row-title">Interactive Walkthrough</div>
+            <div className="nook-row-desc">
+              Replay the step-by-step hands-on guide pointing directly at your live Notch.
+            </div>
+          </div>
+          <div className="nook-row-control">
+            <button type="button" className="nook-btn" onClick={onStartTutorial}>
+              <Compass size={14} />
+              <span>Start Tour</span>
+            </button>
           </div>
         </div>
       </section>

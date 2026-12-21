@@ -485,6 +485,13 @@ export const DashboardApp: React.FC = () => {
     }
   }, []);
 
+  const handleStartTutorial = useCallback(() => {
+    const native = getNookApi();
+    if (native) {
+      void native.startTutorial().catch(() => undefined);
+    }
+  }, []);
+
   const handleAddApplication = useCallback(() => {
     const native = getNookApi();
     if (native) {
@@ -667,6 +674,7 @@ export const DashboardApp: React.FC = () => {
               onToggleVisibility={handleToggleVisibility}
               onUpdateSettings={handleUpdateSettings}
               onRestartBridge={handleRestartBridge}
+              onStartTutorial={handleStartTutorial}
             />
           )}
 
@@ -711,6 +719,7 @@ export const DashboardApp: React.FC = () => {
               onAddApplication={handleAddApplication}
               onRemovePinnedApp={handleRemovePinnedApp}
               onReorderPinnedApps={handleReorderPinnedApps}
+              onStartTutorial={handleStartTutorial}
             />
           )}
         </div>

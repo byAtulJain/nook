@@ -8,6 +8,7 @@ import type {
   NotchMode,
   NotchRuntimeState,
   PinnedApp,
+  TutorialState,
 } from './types';
 
 export const APP_NAME = 'Nook';
@@ -25,6 +26,11 @@ export const NOTCH_DIMENSIONS = {
   collapsedHeight: 34,
   expandedWidth: 584,
   expandedHeight: 288,
+} as const;
+
+export const TUTORIAL_WINDOW_DIMENSIONS = {
+  width: 468,
+  height: 224,
 } as const;
 
 /**
@@ -145,6 +151,7 @@ export const DEFAULT_SETTINGS: NookSettings = {
   hoverCollapseDelayMs: 320,
   focusMinutes: 25,
   breakMinutes: 5,
+  onboardingCompleted: false,
   hotkeys: { ...DEFAULT_HOTKEYS },
   pinnedApps: DEFAULT_PINNED_APPS.map((app) => ({ ...app })),
 };
@@ -200,5 +207,18 @@ export function createDefaultRuntimeState(): NotchRuntimeState {
     activeMode: 1,
     bridgeStatus: { ...DEFAULT_BRIDGE_STATUS },
     toast: null,
+    tutorialHighlight: null,
+  };
+}
+
+export function createDefaultTutorialState(): TutorialState {
+  return {
+    active: false,
+    step: 0,
+    totalSteps: 6,
+    stepCompleted: false,
+    stepFeedback: null,
+    highlight: null,
+    pointerOffsetX: 0,
   };
 }

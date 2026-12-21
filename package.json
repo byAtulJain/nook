@@ -1,6 +1,6 @@
 {
   "name": "nook",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Nook Notch — lightweight, local-first Windows top-edge dynamic notch utility",
   "private": false,
   "main": "dist/main/index.js",
@@ -25,7 +25,8 @@
     "start": "electron dist/main/index.js",
     "dist:dir": "node scripts/build.mjs --dir",
     "dist:nsis": "node scripts/build.mjs --nsis",
-    "dist:portable": "node scripts/build.mjs --portable"
+    "dist:portable": "node scripts/build.mjs --portable",
+    "dist:appx": "node scripts/build.mjs --appx"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",

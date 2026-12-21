@@ -2,7 +2,7 @@ import { app } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-export type RendererPage = 'notch' | 'dashboard' | 'capture';
+export type RendererPage = 'notch' | 'dashboard' | 'capture' | 'tutorial';
 
 export type RendererTarget =
   | { type: 'url'; url: string }

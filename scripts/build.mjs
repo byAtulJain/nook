@@ -9,6 +9,7 @@ const skipBridge = args.has('--skip-bridge');
 const buildDir = args.has('--dir');
 const buildNsis = args.has('--nsis');
 const buildPortable = args.has('--portable');
+const buildAppx = args.has('--appx');
 
 function runStep(label, command, cmdArgs) {
   console.log(`\n[build] === ${label} ===`);
@@ -78,6 +79,16 @@ if (buildPortable) {
     resolvePackageBin('electron-builder'),
     '--win',
     'portable',
+    '--publish',
+    'never',
+  ]);
+}
+
+if (buildAppx) {
+  runStep('electron-builder (appx)', process.execPath, [
+    resolvePackageBin('electron-builder'),
+    '--win',
+    'appx',
     '--publish',
     'never',
   ]);

@@ -216,6 +216,7 @@ export interface NookSettings {
   hoverCollapseDelayMs: number;
   focusMinutes: number;
   breakMinutes: number;
+  onboardingCompleted: boolean;
   hotkeys: HotkeyConfig;
   pinnedApps: PinnedApp[];
 }
@@ -237,6 +238,27 @@ export interface NotchToast {
   tone: ToastTone;
 }
 
+export type TutorialStepId = 0 | 1 | 2 | 3 | 4 | 5;
+
+export type TutorialHighlightTarget =
+  | 'compact'
+  | 'mode-1'
+  | 'mode-2'
+  | 'mode-3'
+  | 'mode-4'
+  | 'controls'
+  | null;
+
+export interface TutorialState {
+  active: boolean;
+  step: TutorialStepId;
+  totalSteps: number;
+  stepCompleted: boolean;
+  stepFeedback: string | null;
+  highlight: TutorialHighlightTarget;
+  pointerOffsetX: number;
+}
+
 export interface NotchRuntimeState {
   visible: boolean;
   expanded: boolean;
@@ -245,6 +267,7 @@ export interface NotchRuntimeState {
   activeMode: NotchMode;
   bridgeStatus: BridgeStatus;
   toast: NotchToast | null;
+  tutorialHighlight: TutorialHighlightTarget;
 }
 
 export interface NookStateSnapshot {
@@ -257,6 +280,7 @@ export interface NookStateSnapshot {
   focus: FocusTimerState;
   tasks: TodoTask[];
   displays: DisplayInfo[];
+  tutorial: TutorialState;
 }
 
 // ---------------------------------------------------------------------------

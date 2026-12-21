@@ -16,6 +16,7 @@ export interface CompactPillProps {
   focus: FocusTimerState;
   media: MediaSessionState;
   hotkeys: HotkeyConfig;
+  tutorialHighlight?: boolean;
   onExpand: (options?: NotchExpandOptions) => void;
 }
 
@@ -25,6 +26,7 @@ export const CompactPill: React.FC<CompactPillProps> = ({
   focus,
   media,
   hotkeys,
+  tutorialHighlight = false,
   onExpand,
 }) => {
   const handledTouchPointerDownRef = useRef(false);
@@ -100,7 +102,9 @@ export const CompactPill: React.FC<CompactPillProps> = ({
   return (
     <button
       type="button"
-      className={`compact-pill${showDualLayout ? ' is-dual' : ''}${showSingleMediaPoster ? ' is-media-poster' : ''}`}
+      className={`compact-pill${showDualLayout ? ' is-dual' : ''}${
+        showSingleMediaPoster ? ' is-media-poster' : ''
+      }${tutorialHighlight ? ' is-tutorial-highlight' : ''}`}
       onPointerDown={handlePointerDown}
       onClick={handleClick}
       title={tooltipText}

@@ -156,6 +156,10 @@ export class SettingsStore {
       hoverCollapseDelayMs: clampInt(obj.hoverCollapseDelayMs, base.hoverCollapseDelayMs, 50, 3000),
       focusMinutes: clampInt(obj.focusMinutes, base.focusMinutes, 1, 180),
       breakMinutes: clampInt(obj.breakMinutes, base.breakMinutes, 1, 60),
+      onboardingCompleted:
+        typeof obj.onboardingCompleted === 'boolean'
+          ? obj.onboardingCompleted
+          : base.onboardingCompleted,
       hotkeys: sanitizeHotkeys(obj.hotkeys, base.hotkeys),
       pinnedApps: sanitizePinnedApps(obj.pinnedApps, base.pinnedApps),
     };

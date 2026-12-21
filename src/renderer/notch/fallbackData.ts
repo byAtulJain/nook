@@ -4,6 +4,7 @@ import {
   createDefaultFocusState,
   createDefaultRuntimeState,
   createDefaultSettings,
+  createDefaultTutorialState,
 } from '@shared/defaults';
 import type { NookStateSnapshot } from '@shared/types';
 
@@ -127,5 +128,6 @@ export function createFallbackSnapshot(): NookStateSnapshot {
       },
     ],
     displays: [],
+    tutorial: createDefaultTutorialState(),
   };
 }

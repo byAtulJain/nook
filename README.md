@@ -60,6 +60,9 @@ Open the 1080×720 Dashboard from the notch or System Tray to search the full Cl
   <img src="docs/images/dashboard-overview.png" alt="Nook Notch Companion Dashboard Overview" width="760" />
 </p>
 
+### 6-Step Hands-On Interactive Tutorial
+First-time users are greeted with a lightweight 6-step hands-on tour anchored directly below the live Notch. Each step highlights the real Notch controls with a crisp Warm Alabaster pointer card and reacts automatically as you hover, copy text, switch modes, or add a task. Replay the tour anytime from **Dashboard → Overview (`Hands-On Tour`)**, **Dashboard → Preferences**, or **System Tray → Interactive Tutorial**.
+
 ## Global Shortcuts
 
 | Shortcut | Action |
@@ -78,10 +81,12 @@ All hotkeys can be remapped or paused from **Dashboard → Shortcuts & Modes** o
 
 ## Installation
 
-Download the latest Windows (x64) release from [**GitHub Releases**](https://github.com/byAtulJain/nook/releases):
+Nook Notch is packaged for Windows 10/11 (x64) via **Microsoft Store (MSIX/AppX)** and [**GitHub Releases**](https://github.com/byAtulJain/nook/releases):
 
-- **Installer (recommended)**: `Nook-Setup-<version>.exe` (NSIS installer with Start Menu & Desktop shortcuts and clean uninstall)
-- **Checksums**: `SHA256SUMS.txt` is published alongside every release for verification
+- **Microsoft Store Package (MSIX/AppX)**: `Nook-Notch-<version>.appx` (Store-compliant Desktop Bridge package built from public source in GitHub Actions)
+- **Installer**: `Nook-Setup-<version>.exe` (NSIS installer with Start Menu & Desktop shortcuts and clean uninstall)
+- **Portable**: `Nook-Portable.exe` (standalone zero-install executable)
+- **Checksums**: `SHA256SUMS.txt` is published alongside every GitHub Release for independent SHA-256 verification
 
 ## Build from Source & Local Launch
 
@@ -127,6 +132,9 @@ npm.cmd run dist:nsis
 
 # Standalone portable executable (release/Nook-Portable.exe)
 npm.cmd run dist:portable
+
+# Microsoft Store AppX/MSIX package (release/Nook-Notch-<version>.appx)
+npm.cmd run dist:appx
 ```
 
 ### Windows 11 Smart App Control Note
@@ -136,12 +144,13 @@ On Windows 11 systems with **Smart App Control** enabled, unsigned local binarie
 - Local `npm.cmd run dist:dir` and `npm.cmd run dist:portable` builds succeed on Smart App Control PCs; `npm.cmd run dist:nsis` invokes a freshly-compiled unsigned NSIS uninstaller-generator stub that Smart App Control blocks locally, so NSIS installers are built cleanly on GitHub Actions `windows-latest` runners (or non-SAC Windows machines).
 - Official signed releases sign `Nook.exe`, `resources/bridge/nook-bridge.exe`, and `Nook-Setup-<version>.exe`.
 
-## Code Signing & Privacy
+## Distribution, Security & Privacy
 
 Nook Notch is **100% local-first**: clipboard history, screenshots, color picks, media session info, preferences, and tasks stay solely on your device and are never transmitted to any remote server or analytics service.
 
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+All official Windows artifacts—including the Microsoft Store MSIX/AppX package (`Nook-Notch-<version>.appx`), NSIS installer, and portable executable—are built transparently from public source code in GitHub Actions and published with `SHA256SUMS.txt` checksums on GitHub Releases. Microsoft Store submissions are signed by Microsoft upon Store certification.
 
-- [Code Signing Policy](CODE_SIGNING_POLICY.md) — team roles, GitHub Actions build integrity, signed binary scope, and privacy commitments
+- [Privacy Policy](PRIVACY.md) — 100% local-first guarantee, on-device storage locations, and user data control
 - [Security Policy](SECURITY.md) — Win32/WinRT API transparency and private vulnerability reporting
+- [Code Signing Policy](CODE_SIGNING_POLICY.md) — build integrity, release workflow governance, and signing architecture
 - [MIT License](LICENSE)

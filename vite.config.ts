@@ -19,6 +19,7 @@ export default defineConfig({
         notch: resolve(__dirname, 'index-notch.html'),
         dashboard: resolve(__dirname, 'index-dashboard.html'),
         capture: resolve(__dirname, 'index-capture.html'),
+        tutorial: resolve(__dirname, 'index-tutorial.html'),
       },
     },
   },

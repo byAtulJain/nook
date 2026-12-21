@@ -448,6 +448,26 @@ select:focus-visible {
   margin-bottom: 24px;
 }
 
+.nook-page-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.nook-page-header-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.nook-page-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+
 .nook-page-title {
   margin: 0;
   font-size: 22px;
