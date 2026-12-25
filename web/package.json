@@ -1,0 +1,39 @@
+{
+  "name": "nook-notch-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Nook Notch landing page, interactive product showcase, and PostgreSQL community roadmap",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build:client": "node scripts/build-client.mjs",
+    "build:server": "node scripts/build-server.mjs",
+    "build": "node scripts/build.mjs",
+    "typecheck": "node scripts/typecheck.mjs",
+    "typecheck:client": "node scripts/typecheck.mjs --client",
+    "typecheck:server": "node scripts/typecheck.mjs --server",
+    "test": "node scripts/run-tests.mjs",
+    "start": "node dist/server/index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "gsap": "^3.12.7",
+    "helmet": "^8.0.0",
+    "lenis": "^1.1.20",
+    "lucide-react": "^0.479.0",
+    "pg": "^8.13.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.13.10",
+    "@types/pg": "^8.11.11",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "esbuild": "^0.25.1",
+    "typescript": "^5.8.2"
+  }
+}

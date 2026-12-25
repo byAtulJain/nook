@@ -1,0 +1,42 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      USE_HTTPS: ${USE_HTTPS:-false}
+    ports:
+      # Exposed directly on http://<SERVER_IP>:3000 while serving over plain HTTP.
+      # Once behind Nginx/Caddy with HTTPS (USE_HTTPS=true), switch to:
+      # - "127.0.0.1:${APP_PORT:-3000}:3000"
+      - "${APP_PORT:-3000}:3000"
+
+  # Opt-in bundled PostgreSQL container for isolated local Docker testing only.
+  # Default `docker compose up -d --build` starts ONLY `web` against external PostgreSQL.
+  # Start with bundled Postgres via: docker compose --profile local-db up -d --build
+  db:
+    profiles:
+      - local-db
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nook_web}
+      POSTGRES_USER: ${POSTGRES_USER:-nook}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME_LOCAL_ONLY}
+    volumes:
+      - nook_web_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nook} -d ${POSTGRES_DB:-nook_web}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  nook_web_pgdata:

@@ -1,0 +1,130 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import helmet from 'helmet';
+import type { Repository } from './db/types';
+import { createApiRouter, type ApiRouterOptions } from './routes/api';
+
+export interface CreateAppOptions {
+  clientDistDir?: string;
+  api?: ApiRouterOptions;
+}
+
+function resolveClientDistDir(customDir?: string): string {
+  if (customDir) return customDir;
+
+  const candidates = [
+    resolve(__dirname, '../client'),
+    resolve(process.cwd(), 'dist/client'),
+  ];
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return candidates[0];
+}
+
+export function createApp(repo: Repository, options: CreateAppOptions = {}): Express {
+  const app = express();
+  const clientDistDir = resolveClientDistDir(options.clientDistDir);
+  const useHttps = process.env.USE_HTTPS === 'true';
+
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+
+  app.use(
+    helmet({
+      crossOriginEmbedderPolicy: false,
+      hsts: useHttps ? undefined : false,
+      crossOriginOpenerPolicy: useHttps ? { policy: 'same-origin' } : false,
+      originAgentCluster: useHttps,
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          mediaSrc: ["'self'"],
+          connectSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+          frameAncestors: ["'none'"],
+          ...(useHttps ? {} : { upgradeInsecureRequests: null }),
+        },
+      },
+    }),
+  );
+
+  app.use(express.json({ limit: '64kb' }));
+
+  app.use('/api', createApiRouter(repo, options.api));
+
+  const assetsDir = resolve(clientDistDir, 'assets');
+  const mediaDir = resolve(clientDistDir, 'media');
+
+  if (existsSync(assetsDir)) {
+    app.use(
+      '/assets',
+      express.static(assetsDir, {
+        maxAge: '1d',
+        etag: true,
+        lastModified: true,
+      }),
+    );
+  }
+
+  if (existsSync(mediaDir)) {
+    app.use(
+      '/media',
+      express.static(mediaDir, {
+        maxAge: '7d',
+        etag: true,
+        lastModified: true,
+      }),
+    );
+  }
+
+  if (existsSync(clientDistDir)) {
+    app.use(
+      express.static(clientDistDir, {
+        index: false,
+        maxAge: '1h',
+        etag: true,
+      }),
+    );
+  }
+
+  const indexHtmlPath = resolve(clientDistDir, 'index.html');
+
+  app.get('*', (req: Request, res: Response, next: NextFunction): void => {
+    if (req.path.startsWith('/api/') || req.path === '/api') {
+      next();
+      return;
+    }
+    if (!existsSync(indexHtmlPath)) {
+      res.status(404).type('text/plain').send('Client bundle not built yet. Run npm run build.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(indexHtmlPath);
+  });
+
+  // Error handler (handles malformed JSON payloads and unexpected server errors cleanly).
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction): void => {
+    const syntaxErr = err as { status?: number; type?: string; message?: string };
+    if (syntaxErr?.type === 'entity.parse.failed' || syntaxErr?.status === 400) {
+      res.status(400).json({ error: 'Invalid JSON request body.' });
+      return;
+    }
+
+    console.error(`[server] Unhandled error on ${req.method} ${req.originalUrl}:`, err);
+    if (res.headersSent) return;
+    res.status(500).json({ error: 'Internal server error.' });
+  });
+
+  return app;
+}

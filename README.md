@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://apps.microsoft.com/detail/9NHWCJW7F17T"><img src="https://img.shields.io/badge/Microsoft%20Store-Get%20Nook%20Notch-C85A32?logo=microsoft&logoColor=F6F4EF" alt="Get Nook Notch on Microsoft Store" /></a>
   <a href="https://github.com/byAtulJain/nook/actions/workflows/ci.yml"><img src="https://github.com/byAtulJain/nook/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/byAtulJain/nook/releases"><img src="https://img.shields.io/github/v/release/byAtulJain/nook?display_name=tag&color=C85A32" alt="Latest Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3E6B55" alt="MIT License" /></a>
@@ -81,11 +82,17 @@ All hotkeys can be remapped or paused from **Dashboard → Shortcuts & Modes** o
 
 ## Installation
 
-Nook Notch is packaged for Windows 10/11 (x64) via **Microsoft Store (MSIX/AppX)** and [**GitHub Releases**](https://github.com/byAtulJain/nook/releases):
+### 1. Microsoft Store (Recommended)
+Install the free, Microsoft-signed package directly from the [**Microsoft Store**](https://apps.microsoft.com/detail/9NHWCJW7F17T) for automatic updates and seamless Windows 11 Smart App Control compatibility:
 
-- **Microsoft Store Package (MSIX/AppX)**: `Nook-Notch-<version>.appx` (Store-compliant Desktop Bridge package built from public source in GitHub Actions)
+[![Get Nook Notch on Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Download%20Nook%20Notch%20(Free)-C85A32?style=for-the-badge&logo=microsoft&logoColor=F6F4EF)](https://apps.microsoft.com/detail/9NHWCJW7F17T)
+
+### 2. GitHub Releases
+Direct Windows 10/11 (x64) packages are also published on [**GitHub Releases**](https://github.com/byAtulJain/nook/releases):
+
 - **Installer**: `Nook-Setup-<version>.exe` (NSIS installer with Start Menu & Desktop shortcuts and clean uninstall)
 - **Portable**: `Nook-Portable.exe` (standalone zero-install executable)
+- **Microsoft Store Package (MSIX/AppX)**: `Nook-Notch-<version>.appx` (Store-compliant Desktop Bridge package built from public source in GitHub Actions)
 - **Checksums**: `SHA256SUMS.txt` is published alongside every GitHub Release for independent SHA-256 verification
 
 ## Build from Source & Local Launch
@@ -143,6 +150,10 @@ On Windows 11 systems with **Smart App Control** enabled, unsigned local binarie
 - When running locally from source via `Start Nook.vbs` or `npm.cmd start`, Nook Notch uses the signed Electron runtime and automatically falls back to `native/nook-bridge/bridge.py` on Python if an unsigned local `nook-bridge.exe` is blocked (you can also set `NOOK_BRIDGE_MODE=python`).
 - Local `npm.cmd run dist:dir` and `npm.cmd run dist:portable` builds succeed on Smart App Control PCs; `npm.cmd run dist:nsis` invokes a freshly-compiled unsigned NSIS uninstaller-generator stub that Smart App Control blocks locally, so NSIS installers are built cleanly on GitHub Actions `windows-latest` runners (or non-SAC Windows machines).
 - Official signed releases sign `Nook.exe`, `resources/bridge/nook-bridge.exe`, and `Nook-Setup-<version>.exe`.
+
+## Landing Page & Community Roadmap (`web/`)
+
+The [`web/`](web/) directory contains the self-contained full-stack Nook Notch landing page and PostgreSQL-backed community roadmap (React 18 + Express + PostgreSQL 16 + Docker Compose + GitHub Actions CI/CD). See [`web/DEPLOY.md`](web/DEPLOY.md) for local preview and VPS deployment instructions.
 
 ## Distribution, Security & Privacy
 
