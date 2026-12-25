@@ -61,27 +61,34 @@ export function getFileBadgeLabel(file?: ClipboardFileItem): { label: string; is
 }
 
 export function getEntryKindMeta(entry: ClipboardEntry): {
+  label: string;
   tagLabel: string;
   tagClass: string;
 } {
   if (entry.kind === 'text') {
     if (entry.subtype === 'url') {
-      return { tagLabel: 'LINK', tagClass: 'tag-url' };
+      return { label: 'Link', tagLabel: 'LINK', tagClass: 'tag-url' };
     }
     if (entry.subtype === 'code') {
-      return { tagLabel: 'CODE', tagClass: 'tag-code' };
+      return { label: 'Code', tagLabel: 'CODE', tagClass: 'tag-code' };
     }
-    return { tagLabel: 'TEXT', tagClass: 'tag-text' };
+    return { label: 'Text', tagLabel: 'TEXT', tagClass: 'tag-text' };
   }
   if (entry.kind === 'files') {
     const first = entry.files?.[0];
     const badge = getFileBadgeLabel(first);
+    const label = badge.isFolder
+      ? 'Folder'
+      : badge.label === 'FILE'
+        ? 'File'
+        : badge.label;
     return {
+      label,
       tagLabel: badge.label,
       tagClass: badge.isFolder ? 'tag-folder' : 'tag-file',
     };
   }
-  return { tagLabel: 'IMG', tagClass: 'tag-text' };
+  return { label: 'Image', tagLabel: 'IMG', tagClass: 'tag-text' };
 }
 
 export function getModeTone(mode: NotchMode): ToastTone {

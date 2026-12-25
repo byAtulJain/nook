@@ -49,13 +49,14 @@ import { createFallbackSnapshot } from './fallbackData';
 const MODE_TABS: ReadonlyArray<{
   mode: NotchMode;
   label: string;
+  topLabel: string;
   sideLabel: string;
   icon: string;
 }> = [
-  { mode: 1, label: 'Clipboard', sideLabel: 'Vault', icon: modeClipboardIcon },
-  { mode: 2, label: 'Workspace', sideLabel: 'Work', icon: modeWorkspaceIcon },
-  { mode: 3, label: 'Focus', sideLabel: 'Focus', icon: modeFocusIcon },
-  { mode: 4, label: 'Tasks', sideLabel: 'Tasks', icon: modeTasksIcon },
+  { mode: 1, label: 'Clipboard', topLabel: 'Clips', sideLabel: 'Clips', icon: modeClipboardIcon },
+  { mode: 2, label: 'Workspace', topLabel: 'Workspace', sideLabel: 'Work', icon: modeWorkspaceIcon },
+  { mode: 3, label: 'Focus', topLabel: 'Focus', sideLabel: 'Focus', icon: modeFocusIcon },
+  { mode: 4, label: 'Tasks', topLabel: 'Tasks', sideLabel: 'Tasks', icon: modeTasksIcon },
 ];
 
 const POSITION_OPTIONS: ReadonlyArray<{
@@ -983,7 +984,6 @@ export const NotchApp: React.FC = () => {
                           draggable={false}
                         />
                         <span className="mode-pill-label">{tab.sideLabel}</span>
-                        <span className="mode-pill-badge is-side">{tab.mode}</span>
                       </button>
                     );
                   })}
@@ -998,7 +998,6 @@ export const NotchApp: React.FC = () => {
                     className="notch-brand-mark"
                     draggable={false}
                   />
-                  <span className="notch-header-divider" aria-hidden="true" />
                   <nav className="mode-switcher" aria-label="Notch Modes">
                     {MODE_TABS.map((tab) => {
                       const isActive = runtime.activeMode === tab.mode;
@@ -1015,8 +1014,8 @@ export const NotchApp: React.FC = () => {
                         <button
                           key={tab.mode}
                           type="button"
-                          className={`mode-pill mode-${tab.mode} ${
-                            isActive ? 'is-active' : 'is-compact-tab'
+                          className={`mode-pill mode-${tab.mode}${
+                            isActive ? ' is-active' : ''
                           }${isTutorialTarget ? ' is-tutorial-highlight' : ''}`}
                           onClick={() => handleSetMode(tab.mode)}
                           aria-pressed={isActive}
@@ -1029,8 +1028,7 @@ export const NotchApp: React.FC = () => {
                             className="mode-pill-icon"
                             draggable={false}
                           />
-                          {isActive && <span className="mode-pill-label">{tab.label}</span>}
-                          <span className="mode-pill-badge">{tab.mode}</span>
+                          <span className="mode-pill-label">{tab.topLabel}</span>
                         </button>
                       );
                     })}
@@ -1222,10 +1220,6 @@ export const NotchApp: React.FC = () => {
                 onClick={handleDismissToast}
                 title="Click to dismiss"
               >
-                <span
-                  className={`compact-mode-dot tone-${runtime.toast.tone}`}
-                  aria-hidden="true"
-                />
                 <span className="expanded-toast-text">{runtime.toast.message}</span>
               </button>
             )}

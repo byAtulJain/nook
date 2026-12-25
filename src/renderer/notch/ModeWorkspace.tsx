@@ -137,7 +137,7 @@ export const ModeWorkspace: React.FC<ModeWorkspaceProps> = ({
         <div className={`workspace-zone${isSide ? ' is-side-windows' : ''}`}>
           <div className="section-bar">
             <span className="section-label">
-              Open Apps
+              Open windows
               <span className="section-count">{openWindows.length}</span>
             </span>
             <button
@@ -188,7 +188,7 @@ export const ModeWorkspace: React.FC<ModeWorkspaceProps> = ({
         <div className={`workspace-zone${isSide ? ' is-side-pinned' : ''}`}>
           <div className="section-bar">
             <span className="section-label">
-              Pinned
+              Pinned apps
               <span className="section-count">{pinnedApps.length}</span>
             </span>
             <button

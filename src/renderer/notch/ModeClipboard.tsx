@@ -1,5 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Copy, Image as ImageIcon, Pin } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Check,
+  Code2,
+  Copy,
+  File,
+  FileText,
+  Folder,
+  Image as ImageIcon,
+  Link2,
+  Pin,
+} from 'lucide-react';
 import type { ClipboardEntry, HotkeyConfig, NotchPosition } from '@shared/types';
 import modeClipboardIcon from '../../../assets/icons/mode-clipboard.png';
 import {
@@ -57,6 +68,26 @@ function formatPasteRangeLabel(hotkeys: HotkeyConfig): string | null {
   return null;
 }
 
+function renderEntryKindIcon(entry: ClipboardEntry) {
+  if (entry.kind === 'files') {
+    const first = entry.files?.[0];
+    if (first?.isDir) {
+      return <Folder size={15} strokeWidth={1.85} />;
+    }
+    return <File size={15} strokeWidth={1.85} />;
+  }
+  if (entry.kind === 'text') {
+    if (entry.subtype === 'code') {
+      return <Code2 size={15} strokeWidth={1.85} />;
+    }
+    if (entry.subtype === 'url') {
+      return <Link2 size={15} strokeWidth={1.85} />;
+    }
+    return <FileText size={15} strokeWidth={1.85} />;
+  }
+  return <ImageIcon size={15} strokeWidth={1.85} />;
+}
+
 export const ModeClipboard: React.FC<ModeClipboardProps> = ({
   position = 'top',
   entries,
@@ -81,14 +112,7 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
 
   const topThree = entries.slice(0, 3);
   const pasteRangeLabel = formatPasteRangeLabel(hotkeys);
-  const headerHint = pasteRangeLabel
-    ? autoPaste
-      ? `${pasteRangeLabel} or click`
-      : `${pasteRangeLabel} · click to copy`
-    : autoPaste
-      ? 'Slot 1–3 · click'
-      : 'Slot 1–3 · copy';
-  const headerHintTitle = `Instant paste: #1 ${hotkeys.paste1} · #2 ${hotkeys.paste2} · #3 ${hotkeys.paste3}`;
+  const shortcutTooltip = `Instant paste: Slot 1 ${hotkeys.paste1}, Slot 2 ${hotkeys.paste2}, Slot 3 ${hotkeys.paste3}`;
 
   const triggerAction = async (id: string, shouldAutoPaste: boolean) => {
     if (timerRef.current !== null) {
@@ -106,7 +130,7 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
       <section className="mode-clipboard is-side" aria-label="Clipboard Vault">
         <div className="section-bar">
           <span className="section-label">
-            Recent Clips
+            Recent clips
             {entries.length > 0 && (
               <span className="section-count">
                 {topThree.length}/{entries.length}
@@ -126,10 +150,10 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
               className="clip-empty-icon"
               draggable={false}
             />
-            <div className="clip-empty-title">
-              Copy text, images, or files — your top 3 appear here.
+            <div className="clip-empty-title">Nothing copied yet</div>
+            <div className="clip-empty-sub">
+              Copy text, images, or files to see your latest 3 here.
             </div>
-            <div className="clip-empty-sub">Local-only history · instant restore</div>
           </div>
         ) : (
           <div className="clip-list is-side">
@@ -161,19 +185,14 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
                             draggable={false}
                           />
                         ) : (
-                          <ImageIcon size={16} color="#9E988E" />
+                          <ImageIcon size={16} strokeWidth={1.8} />
                         )}
                       </div>
                       <div className="clip-content">
                         <span className="clip-primary-text">Captured image</span>
                         <div className="clip-meta-row">
                           <span className="clip-meta-mono">{dims}</span>
-                          {sizeText && (
-                            <>
-                              <span className="clip-meta-sep">·</span>
-                              <span className="clip-meta-mono">{sizeText}</span>
-                            </>
-                          )}
+                          {sizeText && <span className="clip-meta-mono">{sizeText}</span>}
                         </div>
                       </div>
                     </div>
@@ -196,7 +215,6 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
                         <span className="clip-meta-mono">
                           {files.length} {files.length === 1 ? 'file' : 'files'}
                         </span>
-                        <span className="clip-meta-sep">·</span>
                         <span className="clip-meta-mono">{formatBytes(item.totalSize)}</span>
                       </div>
                     </div>
@@ -243,21 +261,19 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
                   }}
                   title={
                     autoPaste
-                      ? `Slot #${slotNum} (${slotShortcut}) · Click to paste`
-                      : `Slot #${slotNum} (${slotShortcut}) · Click to copy`
+                      ? `Slot ${slotNum} (${slotShortcut}), click to paste`
+                      : `Slot ${slotNum} (${slotShortcut}), click to copy`
                   }
                 >
                   <div className="clip-side-card-head">
-                    <div className="clip-side-card-badges">
+                    <div className="clip-side-card-meta">
                       <span
-                        className={`clip-slot-badge${slotNum === 1 ? ' is-primary' : ''}`}
+                        className={`clip-slot-num is-side${slotNum === 1 ? ' is-primary' : ''}`}
                         aria-hidden="true"
                       >
                         #{slotNum}
                       </span>
-                      <span className={`clip-side-kind-tag ${kindMeta.tagClass}`}>
-                        {kindMeta.tagLabel}
-                      </span>
+                      <span className="clip-side-kind">{kindMeta.label}</span>
                       <span className="clip-meta-mono clip-side-time">{relTime}</span>
                     </div>
 
@@ -307,7 +323,7 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
         )}
 
         <div className="clip-side-footer">
-          <span className="clip-side-shortcut" title={headerHintTitle}>
+          <span className="clip-side-shortcut" title={shortcutTooltip}>
             {pasteRangeLabel ?? 'Alt+1–3'}
           </span>
           <button
@@ -328,7 +344,7 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
     <section className="mode-clipboard" aria-label="Clipboard Vault">
       <div className="section-bar">
         <span className="section-label">
-          Recent Clips
+          Recent clips
           {entries.length > 0 && (
             <span className="section-count">
               {topThree.length}/{entries.length}
@@ -337,9 +353,6 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
         </span>
 
         <span className="section-meta-right">
-          <span className="section-hint" title={headerHintTitle}>
-            {headerHint}
-          </span>
           <button
             type="button"
             className="section-link-btn"
@@ -360,10 +373,10 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
             className="clip-empty-icon"
             draggable={false}
           />
-          <div className="clip-empty-title">
-            Copy text, images, or files — your top 3 appear here.
+          <div className="clip-empty-title">Nothing copied yet</div>
+          <div className="clip-empty-sub">
+            Copy text, images, or files to see your latest 3 here.
           </div>
-          <div className="clip-empty-sub">Local-only history · instant restore</div>
         </div>
       ) : (
         <div className="clip-list">
@@ -376,13 +389,12 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
                   ? hotkeys.paste2
                   : hotkeys.paste3;
             const isActiveFeedback = feedback?.id === item.id;
-            const kindMeta = getEntryKindMeta(item);
             const relTime = formatRelativeTime(item.createdAt, nowMs);
 
             const renderVisual = () => {
               if (item.kind === 'image') {
                 return (
-                  <div className="clip-visual" aria-hidden="true">
+                  <div className="clip-visual is-image" aria-hidden="true">
                     {item.thumbnailDataUrl ? (
                       <img
                         src={item.thumbnailDataUrl}
@@ -391,14 +403,14 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
                         draggable={false}
                       />
                     ) : (
-                      <ImageIcon size={15} color="#9E988E" />
+                      <ImageIcon size={15} strokeWidth={1.85} />
                     )}
                   </div>
                 );
               }
               return (
-                <div className={`clip-visual ${kindMeta.tagClass}`} aria-hidden="true">
-                  <span className="clip-visual-label">{kindMeta.tagLabel}</span>
+                <div className="clip-visual" aria-hidden="true">
+                  {renderEntryKindIcon(item)}
                 </div>
               );
             };
@@ -415,13 +427,7 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
                     </div>
                     <div className="clip-meta-row">
                       <span className="clip-meta-mono">{dims}</span>
-                      {sizeText && (
-                        <>
-                          <span className="clip-meta-sep">·</span>
-                          <span className="clip-meta-mono">{sizeText}</span>
-                        </>
-                      )}
-                      <span className="clip-meta-sep">·</span>
+                      {sizeText && <span className="clip-meta-mono">{sizeText}</span>}
                       <span className="clip-meta-mono">{relTime}</span>
                     </div>
                   </div>
@@ -437,16 +443,14 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
                     <div className="clip-primary-row">
                       <span className="clip-primary-text">{primaryName}</span>
                       {extraCount > 0 && (
-                        <span className="clip-more-badge">+{extraCount} more</span>
+                        <span className="clip-more-badge">+{extraCount}</span>
                       )}
                     </div>
                     <div className="clip-meta-row">
                       <span className="clip-meta-mono">
                         {files.length} {files.length === 1 ? 'file' : 'files'}
                       </span>
-                      <span className="clip-meta-sep">·</span>
                       <span className="clip-meta-mono">{formatBytes(item.totalSize)}</span>
-                      <span className="clip-meta-sep">·</span>
                       <span className="clip-meta-mono">{relTime}</span>
                     </div>
                   </div>
@@ -475,7 +479,6 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
                         {charTotal.toLocaleString()} chars
                       </span>
                     )}
-                    <span className="clip-meta-sep">·</span>
                     <span className="clip-meta-mono">{relTime}</span>
                   </div>
                 </div>
@@ -499,12 +502,12 @@ export const ModeClipboard: React.FC<ModeClipboardProps> = ({
                 }}
                 title={
                   autoPaste
-                    ? `Slot #${slotNum} (${slotShortcut}) · Click to paste`
-                    : `Slot #${slotNum} (${slotShortcut}) · Click to copy`
+                    ? `Slot ${slotNum} (${slotShortcut}), click to paste`
+                    : `Slot ${slotNum} (${slotShortcut}), click to copy`
                 }
               >
                 <span
-                  className={`clip-slot-badge${slotNum === 1 ? ' is-primary' : ''}`}
+                  className={`clip-slot-num${slotNum === 1 ? ' is-primary' : ''}`}
                   aria-hidden="true"
                 >
                   {slotNum}

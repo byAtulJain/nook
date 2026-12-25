@@ -32,9 +32,9 @@ const PREVIEW_STEPS: ReadonlyArray<{
   pointerOffsetX: number;
 }> = [
   { highlight: 'compact', pointerOffsetX: 0 },
-  { highlight: 'mode-1', pointerOffsetX: -162 },
-  { highlight: 'mode-2', pointerOffsetX: -36 },
-  { highlight: 'controls', pointerOffsetX: 168 },
+  { highlight: 'mode-1', pointerOffsetX: -196 },
+  { highlight: 'mode-2', pointerOffsetX: -136 },
+  { highlight: 'controls', pointerOffsetX: 196 },
 ];
 
 const STEP_INDICES: ReadonlyArray<TutorialStepId> = [0, 1, 2, 3];

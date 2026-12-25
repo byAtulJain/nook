@@ -205,8 +205,10 @@ export const ModeTasks: React.FC<ModeTasksProps> = ({
             className="clip-empty-icon"
             draggable={false}
           />
-          <div className="clip-empty-title">No tasks yet — add one above.</div>
-          <div className="clip-empty-sub">Saved locally · synced with Dashboard</div>
+          <div className="clip-empty-title">No tasks yet</div>
+          <div className="clip-empty-sub">
+            Add a quick reminder above to stay on track.
+          </div>
         </div>
       ) : (
         <div className="task-list" role="list" aria-label="Task items">
@@ -266,10 +268,7 @@ export const ModeTasks: React.FC<ModeTasksProps> = ({
           <span className="task-side-counts">
             <span>{openCount} open</span>
             {completedCount > 0 && (
-              <>
-                <span className="clip-meta-sep">·</span>
-                <span>{completedCount} done</span>
-              </>
+              <span className="task-side-done">{completedCount} done</span>
             )}
           </span>
           {completedCount > 0 && (

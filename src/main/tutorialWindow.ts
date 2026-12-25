@@ -47,19 +47,19 @@ export const TUTORIAL_STEP_CONFIGS: Record<TutorialStepId, TutorialStepConfig> =
   1: {
     step: 1,
     highlight: 'mode-1',
-    pointerOffsetX: -162,
+    pointerOffsetX: -196,
     anchor: 'expanded',
   },
   2: {
     step: 2,
     highlight: 'mode-2',
-    pointerOffsetX: -36,
+    pointerOffsetX: -136,
     anchor: 'expanded',
   },
   3: {
     step: 3,
     highlight: 'controls',
-    pointerOffsetX: 168,
+    pointerOffsetX: 196,
     anchor: 'expanded',
   },
 };

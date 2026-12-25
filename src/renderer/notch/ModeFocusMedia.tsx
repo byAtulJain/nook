@@ -93,7 +93,7 @@ export const ModeFocusMedia: React.FC<ModeFocusMediaProps> = ({
       <div className="hub-card">
         <div className="hub-card-header">
           <span className="section-label">
-            Now Playing
+            Now playing
             {isPlaying && (
               <span className="eq-bars" aria-hidden="true">
                 <span className="eq-bar" />
@@ -103,7 +103,7 @@ export const ModeFocusMedia: React.FC<ModeFocusMediaProps> = ({
             )}
           </span>
           <span className="media-app-tag">
-            {media.available && media.appName ? media.appName : 'Media Keys'}
+            {media.available && media.appName ? media.appName : 'Media keys'}
           </span>
         </div>
 
@@ -225,7 +225,7 @@ export const ModeFocusMedia: React.FC<ModeFocusMediaProps> = ({
       <div className="hub-card">
         <div className="hub-card-header">
           <span className="focus-phase-group">
-            <span className={`focus-phase-pill phase-${focus.phase}`}>
+            <span className={`focus-phase-label phase-${focus.phase}`}>
               {focus.phase === 'focus' ? 'Focus' : 'Break'}
             </span>
             {focus.completedSessions > 0 && (
@@ -288,8 +288,6 @@ export const ModeFocusMedia: React.FC<ModeFocusMediaProps> = ({
             style={{ width: `${progressPct}%` }}
           />
         </div>
-
-        <div className="hub-divider" aria-hidden="true" />
 
         <div className="audio-mute-grid">
           <button

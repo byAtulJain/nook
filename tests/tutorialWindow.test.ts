@@ -353,7 +353,7 @@ describe('TutorialWindowController (4-Step Redesign)', () => {
     expect(h.runtime.tutorialHighlight).toBe('compact');
     expect(win.getBounds().y).toBe(42);
 
-    // Step 1: expanded & pinned open on Mode 1, y = 296, pointerOffsetX = -162
+    // Step 1: expanded & pinned open on Mode 1, y = 296, pointerOffsetX = -196
     const step1 = h.controller.next();
     expect(step1).toEqual({
       active: true,
@@ -362,7 +362,7 @@ describe('TutorialWindowController (4-Step Redesign)', () => {
       stepCompleted: false,
       stepFeedback: null,
       highlight: 'mode-1',
-      pointerOffsetX: -162,
+      pointerOffsetX: -196,
     });
     expect(h.runtime.expanded).toBe(true);
     expect(h.runtime.pinnedOpen).toBe(true);
@@ -370,7 +370,7 @@ describe('TutorialWindowController (4-Step Redesign)', () => {
     expect(h.runtime.tutorialHighlight).toBe('mode-1');
     expect(win.getBounds().y).toBe(296);
 
-    // Step 2: Four Modes highlight ('mode-2'), pointerOffsetX = -36
+    // Step 2: Four Modes highlight ('mode-2'), pointerOffsetX = -136
     const step2 = h.controller.next();
     expect(step2).toEqual({
       active: true,
@@ -379,12 +379,12 @@ describe('TutorialWindowController (4-Step Redesign)', () => {
       stepCompleted: false,
       stepFeedback: null,
       highlight: 'mode-2',
-      pointerOffsetX: -36,
+      pointerOffsetX: -136,
     });
     expect(h.runtime.tutorialHighlight).toBe('mode-2');
     expect(win.getBounds().y).toBe(296);
 
-    // Step 3: Controls / Move or Hide highlight ('controls'), pointerOffsetX = 168
+    // Step 3: Controls / Move or Hide highlight ('controls'), pointerOffsetX = 196
     const step3 = h.controller.next();
     expect(step3).toEqual({
       active: true,
@@ -393,7 +393,7 @@ describe('TutorialWindowController (4-Step Redesign)', () => {
       stepCompleted: false,
       stepFeedback: null,
       highlight: 'controls',
-      pointerOffsetX: 168,
+      pointerOffsetX: 196,
     });
     expect(h.runtime.tutorialHighlight).toBe('controls');
     expect(win.getBounds().y).toBe(296);
@@ -446,7 +446,7 @@ describe('TutorialWindowController (4-Step Redesign)', () => {
       stepCompleted: false,
       stepFeedback: null,
       highlight: 'mode-1',
-      pointerOffsetX: -162,
+      pointerOffsetX: -196,
     });
   });
 

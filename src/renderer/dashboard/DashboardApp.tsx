@@ -230,7 +230,7 @@ export const DashboardApp: React.FC = () => {
     hasNativeApi ? [] : createPreviewDisplays(),
   );
   const [updateState, setUpdateState] = useState<UpdateState>(() =>
-    createDefaultUpdateState(hasNativeApi ? '0.0.0' : '1.0.1'),
+    createDefaultUpdateState(hasNativeApi ? '0.0.0' : '1.1.0'),
   );
 
   // Sync theme attribute to document root so canvas/scrollbars match immediately

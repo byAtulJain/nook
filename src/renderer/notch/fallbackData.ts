@@ -83,7 +83,7 @@ export function createFallbackSnapshot(): NookStateSnapshot {
     openWindows: [
       {
         hwnd: '0x1001',
-        title: 'Notch — Visual Studio Code',
+        title: 'Notch - Visual Studio Code',
         processName: 'Code.exe',
         exePath: 'C:\\Program Files\\Microsoft VS Code\\Code.exe',
       },

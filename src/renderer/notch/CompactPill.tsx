@@ -13,7 +13,7 @@ import modeFocusIcon from '../../../assets/icons/mode-focus.png';
 import modeTasksIcon from '../../../assets/icons/mode-tasks.png';
 import modeWorkspaceIcon from '../../../assets/icons/mode-workspace.png';
 import nookMascotIcon from '../../../assets/icons/nook-mascot.png';
-import { formatTimer, getModeCompactLabel, getModeTone } from './utils';
+import { formatTimer, getModeCompactLabel } from './utils';
 
 const MODE_ICONS: Record<NotchMode, string> = {
   1: modeClipboardIcon,
@@ -68,23 +68,13 @@ export const CompactPill: React.FC<CompactPillProps> = ({
   const phaseLabel = focus.phase === 'focus' ? 'Focus' : 'Break';
   const timerLabel = formatTimer(focus.remainingSeconds);
 
-  const dotTone = toast
-    ? toast.tone
-    : isFocusRunning
-      ? focus.phase === 'focus'
-        ? 'terracotta'
-        : 'sage'
-      : isMediaPlaying
-        ? 'sage'
-        : getModeTone(activeMode);
-
   const tooltipText = isDualLive
-    ? `Nook · ${trackLabel} · ${phaseLabel} ${timerLabel}`
+    ? `Nook: ${trackLabel}, ${phaseLabel} ${timerLabel}`
     : isFocusRunning
-      ? `Nook · ${phaseLabel} ${timerLabel} (${activeHotkey})`
+      ? `Nook: ${phaseLabel} ${timerLabel} (${activeHotkey})`
       : isMediaPlaying
-        ? `Nook · ${trackLabel} (${activeHotkey})`
-        : `Nook · ${getModeCompactLabel(activeMode)} (${activeHotkey})`;
+        ? `Nook: ${trackLabel} (${activeHotkey})`
+        : `Nook: ${getModeCompactLabel(activeMode)} (${activeHotkey})`;
 
   const ariaLabel = isDualLive
     ? `Expand Nook Notch (${trackLabel}, ${phaseLabel} ${timerLabel})`
@@ -96,7 +86,7 @@ export const CompactPill: React.FC<CompactPillProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-      // Expand immediately on finger/stylus contact so minor top-edge roll-off
+      // Expand immediately on finger/stylus contact so minor edge roll-off
       // never cancels a tap, and suppress trailing synthetic click events.
       e.preventDefault();
       handledTouchPointerDownRef.current = true;
@@ -139,7 +129,6 @@ export const CompactPill: React.FC<CompactPillProps> = ({
               draggable={false}
             />
             <span className={`compact-v-toast-pill tone-${toast.tone}`}>
-              <span className={`compact-mode-dot tone-${toast.tone}`} aria-hidden="true" />
               <span className="compact-v-toast-text">{toast.message}</span>
             </span>
           </span>
@@ -169,8 +158,6 @@ export const CompactPill: React.FC<CompactPillProps> = ({
               </span>
             </span>
 
-            <span className="compact-v-divider" aria-hidden="true" />
-
             <span className={`compact-v-timer phase-${focus.phase}`}>
               <span className="compact-v-timer-min">{timerMins}</span>
               <span className="compact-v-timer-sec">{timerSecs}</span>
@@ -184,7 +171,6 @@ export const CompactPill: React.FC<CompactPillProps> = ({
               className="compact-v-mascot"
               draggable={false}
             />
-            <span className={`compact-mode-dot tone-${dotTone}`} aria-hidden="true" />
             <span className={`compact-v-timer phase-${focus.phase}`}>
               <span className="compact-v-timer-min">{timerMins}</span>
               <span className="compact-v-timer-sec">{timerSecs}</span>
@@ -192,26 +178,28 @@ export const CompactPill: React.FC<CompactPillProps> = ({
           </span>
         ) : isMediaPlaying ? (
           <span className="compact-v-stack">
-            {hasPoster ? (
-              <img
-                src={posterUrl}
-                alt=""
-                className="compact-v-poster"
-                onError={() => setBrokenPosterUrl(posterUrl ?? null)}
-                draggable={false}
-              />
-            ) : (
-              <img
-                src={nookMascotIcon}
-                alt="Nook"
-                className="compact-v-mascot"
-                draggable={false}
-              />
-            )}
-            <span className="eq-bars" aria-hidden="true">
-              <span className="eq-bar" />
-              <span className="eq-bar" />
-              <span className="eq-bar" />
+            <span className="compact-v-dual-media">
+              {hasPoster ? (
+                <img
+                  src={posterUrl}
+                  alt=""
+                  className="compact-v-poster"
+                  onError={() => setBrokenPosterUrl(posterUrl ?? null)}
+                  draggable={false}
+                />
+              ) : (
+                <img
+                  src={nookMascotIcon}
+                  alt="Nook"
+                  className="compact-v-mascot"
+                  draggable={false}
+                />
+              )}
+              <span className="eq-bars" aria-hidden="true">
+                <span className="eq-bar" />
+                <span className="eq-bar" />
+                <span className="eq-bar" />
+              </span>
             </span>
             <img
               src={activeModeIcon}
@@ -228,10 +216,6 @@ export const CompactPill: React.FC<CompactPillProps> = ({
               className="compact-v-mascot"
               draggable={false}
             />
-            <span className="compact-v-mid-indicator">
-              <span className={`compact-mode-dot tone-${dotTone}`} aria-hidden="true" />
-              <span className="compact-v-grip" aria-hidden="true" />
-            </span>
             <img
               src={activeModeIcon}
               alt=""
@@ -282,11 +266,8 @@ export const CompactPill: React.FC<CompactPillProps> = ({
             <span className="compact-media-title">{trackLabel}</span>
           </span>
 
-          <span className="compact-dual-divider" aria-hidden="true" />
-
           <span className={`compact-timer-pill phase-${focus.phase}`}>
-            <span className="compact-timer-tag">{phaseLabel}</span>
-            <span>{timerLabel}</span>
+            {timerLabel}
           </span>
         </>
       ) : (
@@ -301,15 +282,12 @@ export const CompactPill: React.FC<CompactPillProps> = ({
                 draggable={false}
               />
             ) : (
-              <>
-                <img
-                  src={nookMascotIcon}
-                  alt="Nook"
-                  className="compact-mascot"
-                  draggable={false}
-                />
-                <span className={`compact-mode-dot tone-${dotTone}`} aria-hidden="true" />
-              </>
+              <img
+                src={nookMascotIcon}
+                alt="Nook"
+                className="compact-mascot"
+                draggable={false}
+              />
             )}
           </span>
 
@@ -319,35 +297,23 @@ export const CompactPill: React.FC<CompactPillProps> = ({
                 <span className="compact-toast-text">{toast.message}</span>
               </span>
             ) : isFocusRunning ? (
-              <span className={`compact-timer-pill phase-${focus.phase}`}>
-                <span className="compact-timer-tag">{phaseLabel}</span>
-                <span>{timerLabel}</span>
+              <span className="compact-focus-glance">
+                <span className="compact-focus-label">{phaseLabel}</span>
+                <span className={`compact-timer-pill phase-${focus.phase}`}>
+                  {timerLabel}
+                </span>
               </span>
             ) : isMediaPlaying ? (
-              showSingleMediaPoster ? (
-                <span className="compact-media-glance is-poster">
-                  <span className="compact-media-title">{trackLabel}</span>
-                  <span className="eq-bars" aria-hidden="true">
-                    <span className="eq-bar" />
-                    <span className="eq-bar" />
-                    <span className="eq-bar" />
-                  </span>
+              <span className="compact-media-glance">
+                <span className="compact-media-title">{trackLabel}</span>
+                <span className="eq-bars" aria-hidden="true">
+                  <span className="eq-bar" />
+                  <span className="eq-bar" />
+                  <span className="eq-bar" />
                 </span>
-              ) : (
-                <span className="compact-media-glance">
-                  <span className="eq-bars" aria-hidden="true">
-                    <span className="eq-bar" />
-                    <span className="eq-bar" />
-                    <span className="eq-bar" />
-                  </span>
-                  <span className="compact-media-title">{trackLabel}</span>
-                </span>
-              )
+              </span>
             ) : (
-              <>
-                <span className="compact-mode-label">{getModeCompactLabel(activeMode)}</span>
-                <span className="compact-keycap">{activeHotkey}</span>
-              </>
+              <span className="compact-mode-label">{getModeCompactLabel(activeMode)}</span>
             )}
           </span>
         </>
