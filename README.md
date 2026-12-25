@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://nooknotch.site"><img src="https://img.shields.io/badge/Website-nooknotch.site-1A1918" alt="Nook Notch Official Website" /></a>
   <a href="https://apps.microsoft.com/detail/9NHWCJW7F17T"><img src="https://img.shields.io/badge/Microsoft%20Store-Get%20Nook%20Notch-C85A32?logo=microsoft&logoColor=F6F4EF" alt="Get Nook Notch on Microsoft Store" /></a>
   <a href="https://github.com/byAtulJain/nook/actions/workflows/ci.yml"><img src="https://github.com/byAtulJain/nook/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/byAtulJain/nook/releases"><img src="https://img.shields.io/github/v/release/byAtulJain/nook?display_name=tag&color=C85A32" alt="Latest Release" /></a>
@@ -80,12 +81,15 @@ First-time users are greeted with a lightweight 6-step hands-on tour anchored di
 
 All hotkeys can be remapped or paused from **Dashboard → Shortcuts & Modes** or the System Tray menu.
 
-## Installation
+## Website & Installation
+
+Explore features, interactive preview, and the community roadmap at [**nooknotch.site**](https://nooknotch.site).
 
 ### 1. Microsoft Store (Recommended)
-Install the free, Microsoft-signed package directly from the [**Microsoft Store**](https://apps.microsoft.com/detail/9NHWCJW7F17T) for automatic updates and seamless Windows 11 Smart App Control compatibility:
+Install the free, Microsoft-signed package directly from the [**Microsoft Store**](https://apps.microsoft.com/detail/9NHWCJW7F17T) (or via [**nooknotch.site**](https://nooknotch.site)) for automatic updates and seamless Windows 11 Smart App Control compatibility:
 
 [![Get Nook Notch on Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Download%20Nook%20Notch%20(Free)-C85A32?style=for-the-badge&logo=microsoft&logoColor=F6F4EF)](https://apps.microsoft.com/detail/9NHWCJW7F17T)
+[![Visit nooknotch.site](https://img.shields.io/badge/Website-nooknotch.site-1A1918?style=for-the-badge)](https://nooknotch.site)
 
 ### 2. GitHub Releases
 Direct Windows 10/11 (x64) packages are also published on [**GitHub Releases**](https://github.com/byAtulJain/nook/releases):
@@ -151,9 +155,9 @@ On Windows 11 systems with **Smart App Control** enabled, unsigned local binarie
 - Local `npm.cmd run dist:dir` and `npm.cmd run dist:portable` builds succeed on Smart App Control PCs; `npm.cmd run dist:nsis` invokes a freshly-compiled unsigned NSIS uninstaller-generator stub that Smart App Control blocks locally, so NSIS installers are built cleanly on GitHub Actions `windows-latest` runners (or non-SAC Windows machines).
 - Official signed releases sign `Nook.exe`, `resources/bridge/nook-bridge.exe`, and `Nook-Setup-<version>.exe`.
 
-## Landing Page & Community Roadmap (`web/`)
+## Website & Community Roadmap (`web/`)
 
-The [`web/`](web/) directory contains the self-contained full-stack Nook Notch landing page and PostgreSQL-backed community roadmap (React 18 + Express + PostgreSQL 16 + Docker Compose + GitHub Actions CI/CD). See [`web/DEPLOY.md`](web/DEPLOY.md) for local preview and VPS deployment instructions.
+The official website is live at [**https://nooknotch.site**](https://nooknotch.site). The [`web/`](web/) directory contains the self-contained full-stack Nook Notch landing page and PostgreSQL-backed community roadmap (React 18 + Express + PostgreSQL 16 + Docker Compose + GitHub Actions CI/CD). See [`web/DEPLOY.md`](web/DEPLOY.md) for local preview and VPS deployment instructions.
 
 ## Distribution, Security & Privacy
 

@@ -12,10 +12,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       USE_HTTPS: ${USE_HTTPS:-false}
     ports:
-      # Exposed directly on http://<SERVER_IP>:3000 while serving over plain HTTP.
-      # Once behind Nginx/Caddy with HTTPS (USE_HTTPS=true), switch to:
-      # - "127.0.0.1:${APP_PORT:-3000}:3000"
-      - "${APP_PORT:-3000}:3000"
+      # Bound strictly to localhost behind Nginx/Caddy HTTPS reverse proxy (https://nooknotch.site).
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
 
   # Opt-in bundled PostgreSQL container for isolated local Docker testing only.
   # Default `docker compose up -d --build` starts ONLY `web` against external PostgreSQL.
