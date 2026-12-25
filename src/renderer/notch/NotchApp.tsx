@@ -1,6 +1,22 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronUp, EyeOff, Pin, PinOff, SlidersHorizontal } from 'lucide-react';
-import { NOTCH_DIMENSIONS } from '@shared/defaults';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  EyeOff,
+  PanelTop,
+  Pin,
+  PinOff,
+  SlidersHorizontal,
+} from 'lucide-react';
+import {
+  createDefaultUpdateState,
+  NOTCH_DIMENSIONS,
+  NOTCH_SIDE_DIMENSIONS,
+} from '@shared/defaults';
 import type {
   AudioState,
   ClipboardEntry,
@@ -11,10 +27,12 @@ import type {
   NookSettings,
   NotchExpandOptions,
   NotchMode,
+  NotchPosition,
   NotchRuntimeState,
   OpenWindowInfo,
   ToastTone,
   TodoTask,
+  UpdateState,
 } from '@shared/types';
 import modeClipboardIcon from '../../../assets/icons/mode-clipboard.png';
 import modeFocusIcon from '../../../assets/icons/mode-focus.png';
@@ -31,13 +49,32 @@ import { createFallbackSnapshot } from './fallbackData';
 const MODE_TABS: ReadonlyArray<{
   mode: NotchMode;
   label: string;
+  sideLabel: string;
   icon: string;
 }> = [
-  { mode: 1, label: 'Clipboard', icon: modeClipboardIcon },
-  { mode: 2, label: 'Workspace', icon: modeWorkspaceIcon },
-  { mode: 3, label: 'Focus', icon: modeFocusIcon },
-  { mode: 4, label: 'Tasks', icon: modeTasksIcon },
+  { mode: 1, label: 'Clipboard', sideLabel: 'Vault', icon: modeClipboardIcon },
+  { mode: 2, label: 'Workspace', sideLabel: 'Work', icon: modeWorkspaceIcon },
+  { mode: 3, label: 'Focus', sideLabel: 'Focus', icon: modeFocusIcon },
+  { mode: 4, label: 'Tasks', sideLabel: 'Tasks', icon: modeTasksIcon },
 ];
+
+const POSITION_OPTIONS: ReadonlyArray<{
+  value: NotchPosition;
+  label: string;
+  shortLabel: string;
+}> = [
+  { value: 'left', label: 'Dock Left', shortLabel: 'Left' },
+  { value: 'top', label: 'Dock Top', shortLabel: 'Top' },
+  { value: 'right', label: 'Dock Right', shortLabel: 'Right' },
+];
+
+function formatArrowHint(combo: string): string {
+  return combo
+    .replace(/\bLeft\b/gi, '←')
+    .replace(/\bUp\b/gi, '↑')
+    .replace(/\bRight\b/gi, '→')
+    .replace(/\bDown\b/gi, '↓');
+}
 
 export const NotchApp: React.FC = () => {
   const api = typeof window !== 'undefined' ? window.nook : undefined;
@@ -69,17 +106,55 @@ export const NotchApp: React.FC = () => {
   const [tasks, setTasks] = useState<TodoTask[]>(() =>
     api ? [] : fallbackRef.current.tasks,
   );
+  const [updateState, setUpdateState] = useState<UpdateState>(() =>
+    createDefaultUpdateState(),
+  );
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [dockMenuOpen, setDockMenuOpen] = useState(false);
+  const [repositioning, setRepositioning] = useState(false);
 
   const localToastTimerRef = useRef<number | null>(null);
   const localCollapseTimerRef = useRef<number | null>(null);
   const touchPromotedInExpandRef = useRef(false);
+  const dockControlRef = useRef<HTMLDivElement | null>(null);
+
+  const position: NotchPosition = runtime.position ?? settings.position ?? 'top';
+  const isSide = position === 'left' || position === 'right';
+  const prevPositionRef = useRef<NotchPosition>(position);
 
   useEffect(() => {
     if (!runtime.expanded) {
       touchPromotedInExpandRef.current = false;
+      setDockMenuOpen(false);
     }
   }, [runtime.expanded]);
+
+  useEffect(() => {
+    if (prevPositionRef.current !== position) {
+      prevPositionRef.current = position;
+      setDockMenuOpen(false);
+      setRepositioning(true);
+      const raf = window.requestAnimationFrame(() => {
+        setRepositioning(false);
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+  }, [position]);
+
+  useEffect(() => {
+    if (!dockMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        dockControlRef.current &&
+        e.target instanceof Node &&
+        !dockControlRef.current.contains(e.target)
+      ) {
+        setDockMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    return () => window.removeEventListener('pointerdown', onPointerDown, true);
+  }, [dockMenuOpen]);
 
   const showPreviewToast = useCallback((message: string, tone: ToastTone = 'sage') => {
     if (localToastTimerRef.current !== null) {
@@ -96,6 +171,22 @@ export const NotchApp: React.FC = () => {
   useEffect(() => {
     if (!api) return;
     let active = true;
+    let receivedUpdatePush = false;
+
+    const unsubscribers = [
+      api.onRuntimeChanged((next) => setRuntime(next)),
+      api.onSettingsChanged((next) => setSettings(next)),
+      api.onClipboardChanged((next) => setClipboard(next)),
+      api.onOpenWindowsChanged((next) => setOpenWindows(next)),
+      api.onMediaChanged((next) => setMedia(next)),
+      api.onAudioChanged((next) => setAudio(next)),
+      api.onFocusChanged((next) => setFocus(next)),
+      api.onTasksChanged((next) => setTasks(next)),
+      api.onUpdateChanged((next) => {
+        receivedUpdatePush = true;
+        setUpdateState(next);
+      }),
+    ];
 
     api
       .getSnapshot()
@@ -109,21 +200,24 @@ export const NotchApp: React.FC = () => {
         setAudio(snap.audio);
         setFocus(snap.focus);
         setTasks(snap.tasks ?? []);
+        if (snap.update && !receivedUpdatePush) {
+          setUpdateState(snap.update);
+        }
       })
       .catch(() => {
         // Keep safe state if IPC is temporarily unavailable during startup
       });
 
-    const unsubscribers = [
-      api.onRuntimeChanged((next) => setRuntime(next)),
-      api.onSettingsChanged((next) => setSettings(next)),
-      api.onClipboardChanged((next) => setClipboard(next)),
-      api.onOpenWindowsChanged((next) => setOpenWindows(next)),
-      api.onMediaChanged((next) => setMedia(next)),
-      api.onAudioChanged((next) => setAudio(next)),
-      api.onFocusChanged((next) => setFocus(next)),
-      api.onTasksChanged((next) => setTasks(next)),
-    ];
+    api
+      .getUpdateState()
+      .then((next) => {
+        if (active && !receivedUpdatePush && next) {
+          setUpdateState(next);
+        }
+      })
+      .catch(() => {
+        // Keep default update state cleanly if IPC is unavailable
+      });
 
     return () => {
       active = false;
@@ -195,6 +289,7 @@ export const NotchApp: React.FC = () => {
 
   const handleSetMode = useCallback(
     (mode: NotchMode) => {
+      setDockMenuOpen(false);
       if (api) {
         api
           .setMode(mode)
@@ -205,6 +300,29 @@ export const NotchApp: React.FC = () => {
       setRuntime((prev) => ({ ...prev, activeMode: mode, expanded: true }));
     },
     [api],
+  );
+
+  const handleSetPosition = useCallback(
+    (nextPosition: NotchPosition) => {
+      setDockMenuOpen(false);
+      if (api && typeof api.setPosition === 'function') {
+        api
+          .setPosition(nextPosition)
+          .then((next) => setRuntime(next))
+          .catch(() => {});
+        return;
+      }
+      setRuntime((prev) => ({ ...prev, position: nextPosition, visible: true }));
+      setSettings((prev) => ({ ...prev, position: nextPosition }));
+      const label =
+        nextPosition === 'left'
+          ? 'Docked Left'
+          : nextPosition === 'right'
+            ? 'Docked Right'
+            : 'Docked Top';
+      showPreviewToast(label, 'terracotta');
+    },
+    [api, showPreviewToast],
   );
 
   const handleExpand = useCallback(
@@ -288,6 +406,14 @@ export const NotchApp: React.FC = () => {
     [api, showPreviewToast],
   );
 
+  const handleOpenStoreUpdate = useCallback(() => {
+    if (api) {
+      api.openStoreUpdate().catch(() => {});
+      return;
+    }
+    showPreviewToast('Opening Microsoft Store', 'terracotta');
+  }, [api, showPreviewToast]);
+
   const handleDismissToast = useCallback(() => {
     if (api) {
       api.dismissToast().catch(() => {});
@@ -306,7 +432,22 @@ export const NotchApp: React.FC = () => {
       ) {
         return;
       }
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey) {
+        if (!api && e.key === 'ArrowLeft') {
+          e.preventDefault();
+          handleSetPosition('left');
+          return;
+        }
+        if (!api && e.key === 'ArrowUp') {
+          e.preventDefault();
+          handleSetPosition('top');
+          return;
+        }
+        if (!api && e.key === 'ArrowRight') {
+          e.preventDefault();
+          handleSetPosition('right');
+          return;
+        }
         if (e.key === '1') {
           e.preventDefault();
           handleSetMode(1);
@@ -320,14 +461,19 @@ export const NotchApp: React.FC = () => {
           e.preventDefault();
           handleSetMode(4);
         }
-      } else if (e.key === 'Escape' && runtime.expanded) {
-        e.preventDefault();
-        handleCollapse();
+      } else if (e.key === 'Escape') {
+        if (dockMenuOpen) {
+          e.preventDefault();
+          setDockMenuOpen(false);
+        } else if (runtime.expanded) {
+          e.preventDefault();
+          handleCollapse();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleCollapse, handleSetMode, runtime.expanded]);
+  }, [api, dockMenuOpen, handleCollapse, handleSetMode, handleSetPosition, runtime.expanded]);
 
   // Preview-only hover fallback (main process tracks pointer geometry directly in Electron)
   const handleMouseEnter = () => {
@@ -621,33 +767,69 @@ export const NotchApp: React.FC = () => {
     (runtime.compactWide ||
       (focus.status === 'running' && media.available && media.status === 'playing'));
 
-  const chassisWidth = runtime.expanded
-    ? NOTCH_DIMENSIONS.expandedWidth
-    : isDualCompact
-      ? NOTCH_DIMENSIONS.collapsedDualWidth
-      : NOTCH_DIMENSIONS.collapsedWidth;
-  const chassisHeight = runtime.expanded
-    ? NOTCH_DIMENSIONS.expandedHeight
-    : NOTCH_DIMENSIONS.collapsedHeight;
+  const chassisWidth = isSide
+    ? runtime.expanded
+      ? NOTCH_SIDE_DIMENSIONS.expandedWidth
+      : isDualCompact
+        ? NOTCH_SIDE_DIMENSIONS.collapsedDualWidth
+        : NOTCH_SIDE_DIMENSIONS.collapsedWidth
+    : runtime.expanded
+      ? NOTCH_DIMENSIONS.expandedWidth
+      : isDualCompact
+        ? NOTCH_DIMENSIONS.collapsedDualWidth
+        : NOTCH_DIMENSIONS.collapsedWidth;
+
+  const chassisHeight = isSide
+    ? runtime.expanded
+      ? NOTCH_SIDE_DIMENSIONS.expandedHeight
+      : isDualCompact
+        ? NOTCH_SIDE_DIMENSIONS.collapsedDualHeight
+        : NOTCH_SIDE_DIMENSIONS.collapsedHeight
+    : runtime.expanded
+      ? NOTCH_DIMENSIONS.expandedHeight
+      : NOTCH_DIMENSIONS.collapsedHeight;
 
   const isCompactHighlighted =
     !runtime.expanded && runtime.tutorialHighlight === 'compact';
   const isControlsHighlighted = runtime.tutorialHighlight === 'controls';
+  const showUpdateAction = updateState.status === 'available' && !updateState.dismissed;
+  const dockTooltip = `Move Notch (${formatArrowHint(settings.hotkeys.positionLeft)} / ${formatArrowHint(settings.hotkeys.positionTop)} / ${formatArrowHint(settings.hotkeys.positionRight)})`;
+
+  const renderPositionArrow = (pos: NotchPosition, size = 12) => {
+    if (pos === 'left') return <ArrowLeft size={size} strokeWidth={2.2} />;
+    if (pos === 'right') return <ArrowRight size={size} strokeWidth={2.2} />;
+    return <ArrowUp size={size} strokeWidth={2.2} />;
+  };
+
+  const renderCollapseIcon = () => {
+    if (position === 'left') return <ChevronLeft size={14} strokeWidth={2} />;
+    if (position === 'right') return <ChevronRight size={14} strokeWidth={2} />;
+    return <ChevronUp size={14} strokeWidth={2} />;
+  };
+
+  const getPositionShortcut = (pos: NotchPosition) =>
+    pos === 'left'
+      ? settings.hotkeys.positionLeft
+      : pos === 'right'
+        ? settings.hotkeys.positionRight
+        : settings.hotkeys.positionTop;
 
   return (
-    <div className="notch-stage">
+    <div className="notch-stage notch-viewport" data-position={position}>
       <div
-        className={`notch-chassis ${runtime.expanded ? 'is-expanded' : 'is-compact'} ${
+        className={`notch-chassis notch-shell ${runtime.expanded ? 'is-expanded' : 'is-compact'} ${
           isDualCompact ? 'is-compact-wide' : ''
         } ${isCompactHighlighted ? 'is-tutorial-highlight' : ''} ${
           runtime.visible ? '' : 'is-hidden'
-        }`}
+        } ${repositioning ? 'is-repositioning' : ''}`}
+        data-position={position}
         style={{ width: chassisWidth, height: chassisHeight }}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
       >
         {!runtime.expanded ? (
           <CompactPill
+            position={position}
             activeMode={runtime.activeMode}
             toast={runtime.toast}
             focus={focus}
@@ -659,19 +841,118 @@ export const NotchApp: React.FC = () => {
         ) : (
           <div
             className="notch-expanded-shell"
+            data-position={position}
             onPointerDownCapture={handleExpandedPointerDownCapture}
           >
             {/* Expanded Notch Header */}
-            <header className="notch-header">
-              <div className="notch-header-left">
-                <img
-                  src={nookMascotIcon}
-                  alt="Nook"
-                  className="notch-brand-mark"
-                  draggable={false}
-                />
-                <span className="notch-header-divider" aria-hidden="true" />
-                <nav className="mode-switcher" aria-label="Notch Modes">
+            {isSide ? (
+              <header className="notch-header notch-header-side">
+                <div className="notch-side-header-top">
+                  <div className="notch-side-brand-group">
+                    <img
+                      src={nookMascotIcon}
+                      alt="Nook"
+                      className="notch-brand-mark is-side"
+                      draggable={false}
+                    />
+                    <div
+                      className="side-pos-switcher"
+                      role="radiogroup"
+                      aria-label="Notch dock position"
+                    >
+                      {POSITION_OPTIONS.map((opt) => {
+                        const active = position === opt.value;
+                        const hotkey = formatArrowHint(getPositionShortcut(opt.value));
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            className={`side-pos-btn${active ? ' is-active' : ''}`}
+                            onClick={() => handleSetPosition(opt.value)}
+                            title={`${opt.label} (${hotkey})`}
+                            aria-label={`${opt.label} (${hotkey})`}
+                          >
+                            {renderPositionArrow(opt.value, 12)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div
+                    className={`notch-header-right is-side${
+                      isControlsHighlighted ? ' is-tutorial-highlight' : ''
+                    }`}
+                  >
+                    {showUpdateAction && (
+                      <button
+                        type="button"
+                        className="header-icon-btn is-update-side"
+                        onClick={handleOpenStoreUpdate}
+                        data-no-sticky="true"
+                        title="Update available on Microsoft Store"
+                        aria-label="Update available on Microsoft Store"
+                      >
+                        <ArrowUp size={13} strokeWidth={2.5} />
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className={`header-icon-btn is-side ${runtime.pinnedOpen ? 'is-pinned' : ''}`}
+                      onClick={handleTogglePinOpen}
+                      aria-pressed={runtime.pinnedOpen}
+                      title={
+                        runtime.pinnedOpen
+                          ? 'Unpin notch (auto-collapse on leave)'
+                          : 'Pin notch open'
+                      }
+                      aria-label={runtime.pinnedOpen ? 'Unpin notch' : 'Pin notch open'}
+                    >
+                      {runtime.pinnedOpen ? (
+                        <PinOff size={13} strokeWidth={2} />
+                      ) : (
+                        <Pin size={13} strokeWidth={2} />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="header-icon-btn is-side"
+                      onClick={() => handleOpenDashboard('overview')}
+                      title="Open Nook Dashboard"
+                      aria-label="Open Nook Dashboard"
+                    >
+                      <SlidersHorizontal size={13} strokeWidth={2} />
+                    </button>
+
+                    <button
+                      type="button"
+                      className="header-icon-btn is-side"
+                      onClick={handleCollapse}
+                      data-no-sticky="true"
+                      title="Collapse notch (Esc)"
+                      aria-label="Collapse notch"
+                    >
+                      {renderCollapseIcon()}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="header-icon-btn is-side"
+                      onClick={handleToggleVisibility}
+                      data-no-sticky="true"
+                      title={`Hide notch (${settings.hotkeys.toggleChord})`}
+                      aria-label={`Hide notch (${settings.hotkeys.toggleChord})`}
+                    >
+                      <EyeOff size={13} strokeWidth={2} />
+                    </button>
+                  </div>
+                </div>
+
+                <nav className="mode-switcher is-side-tabs" aria-label="Notch Modes">
                   {MODE_TABS.map((tab) => {
                     const isActive = runtime.activeMode === tab.mode;
                     const isTutorialTarget = runtime.tutorialHighlight === `mode-${tab.mode}`;
@@ -687,8 +968,8 @@ export const NotchApp: React.FC = () => {
                       <button
                         key={tab.mode}
                         type="button"
-                        className={`mode-pill mode-${tab.mode} ${
-                          isActive ? 'is-active' : 'is-compact-tab'
+                        className={`mode-pill is-side-tab mode-${tab.mode} ${
+                          isActive ? 'is-active' : ''
                         }${isTutorialTarget ? ' is-tutorial-highlight' : ''}`}
                         onClick={() => handleSetMode(tab.mode)}
                         aria-pressed={isActive}
@@ -698,79 +979,183 @@ export const NotchApp: React.FC = () => {
                         <img
                           src={tab.icon}
                           alt=""
-                          className="mode-pill-icon"
+                          className="mode-pill-icon is-side"
                           draggable={false}
                         />
-                        {isActive && <span className="mode-pill-label">{tab.label}</span>}
-                        <span className="mode-pill-badge">{tab.mode}</span>
+                        <span className="mode-pill-label">{tab.sideLabel}</span>
+                        <span className="mode-pill-badge is-side">{tab.mode}</span>
                       </button>
                     );
                   })}
                 </nav>
-              </div>
+              </header>
+            ) : (
+              <header className="notch-header">
+                <div className="notch-header-left">
+                  <img
+                    src={nookMascotIcon}
+                    alt="Nook"
+                    className="notch-brand-mark"
+                    draggable={false}
+                  />
+                  <span className="notch-header-divider" aria-hidden="true" />
+                  <nav className="mode-switcher" aria-label="Notch Modes">
+                    {MODE_TABS.map((tab) => {
+                      const isActive = runtime.activeMode === tab.mode;
+                      const isTutorialTarget = runtime.tutorialHighlight === `mode-${tab.mode}`;
+                      const shortcut =
+                        tab.mode === 1
+                          ? settings.hotkeys.mode1
+                          : tab.mode === 2
+                            ? settings.hotkeys.mode2
+                            : tab.mode === 3
+                              ? settings.hotkeys.mode3
+                              : settings.hotkeys.mode4;
+                      return (
+                        <button
+                          key={tab.mode}
+                          type="button"
+                          className={`mode-pill mode-${tab.mode} ${
+                            isActive ? 'is-active' : 'is-compact-tab'
+                          }${isTutorialTarget ? ' is-tutorial-highlight' : ''}`}
+                          onClick={() => handleSetMode(tab.mode)}
+                          aria-pressed={isActive}
+                          aria-label={`${tab.label} (${shortcut})`}
+                          title={`${tab.label} (${shortcut})`}
+                        >
+                          <img
+                            src={tab.icon}
+                            alt=""
+                            className="mode-pill-icon"
+                            draggable={false}
+                          />
+                          {isActive && <span className="mode-pill-label">{tab.label}</span>}
+                          <span className="mode-pill-badge">{tab.mode}</span>
+                        </button>
+                      );
+                    })}
+                  </nav>
+                </div>
 
-              <div
-                className={`notch-header-right${
-                  isControlsHighlighted ? ' is-tutorial-highlight' : ''
-                }`}
-              >
-                <button
-                  type="button"
-                  className={`header-icon-btn ${runtime.pinnedOpen ? 'is-pinned' : ''}`}
-                  onClick={handleTogglePinOpen}
-                  aria-pressed={runtime.pinnedOpen}
-                  title={
-                    runtime.pinnedOpen
-                      ? 'Unpin notch (auto-collapse on leave)'
-                      : 'Pin notch open'
-                  }
-                  aria-label={runtime.pinnedOpen ? 'Unpin notch' : 'Pin notch open'}
+                <div
+                  className={`notch-header-right${
+                    isControlsHighlighted ? ' is-tutorial-highlight' : ''
+                  }`}
                 >
-                  {runtime.pinnedOpen ? (
-                    <PinOff size={14} strokeWidth={2} />
-                  ) : (
-                    <Pin size={14} strokeWidth={2} />
+                  {showUpdateAction && (
+                    <button
+                      type="button"
+                      className="header-update-pill"
+                      onClick={handleOpenStoreUpdate}
+                      data-no-sticky="true"
+                      title="Update available on Microsoft Store"
+                      aria-label="Update available on Microsoft Store"
+                    >
+                      <ArrowUp size={11} strokeWidth={2.5} aria-hidden="true" />
+                      <span>Update</span>
+                    </button>
                   )}
-                </button>
 
-                <button
-                  type="button"
-                  className="header-icon-btn"
-                  onClick={() => handleOpenDashboard('overview')}
-                  title="Open Nook Dashboard"
-                  aria-label="Open Nook Dashboard"
-                >
-                  <SlidersHorizontal size={14} strokeWidth={2} />
-                </button>
+                  <div className="top-dock-control" ref={dockControlRef}>
+                    <button
+                      type="button"
+                      className={`header-icon-btn ${dockMenuOpen ? 'is-dock-open' : ''}`}
+                      onClick={() => setDockMenuOpen((prev) => !prev)}
+                      aria-expanded={dockMenuOpen}
+                      aria-haspopup="true"
+                      title={dockTooltip}
+                      aria-label="Move Notch position"
+                    >
+                      <PanelTop size={14} strokeWidth={2} />
+                    </button>
 
-                <button
-                  type="button"
-                  className="header-icon-btn"
-                  onClick={handleCollapse}
-                  data-no-sticky="true"
-                  title="Collapse notch (Esc)"
-                  aria-label="Collapse notch"
-                >
-                  <ChevronUp size={14} strokeWidth={2} />
-                </button>
+                    {dockMenuOpen && (
+                      <div
+                        className="top-dock-popover"
+                        role="radiogroup"
+                        aria-label="Dock Notch position"
+                      >
+                        {POSITION_OPTIONS.map((opt) => {
+                          const active = position === opt.value;
+                          const hotkey = formatArrowHint(getPositionShortcut(opt.value));
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              className={`top-dock-option${active ? ' is-active' : ''}`}
+                              onClick={() => handleSetPosition(opt.value)}
+                              title={`${opt.label} (${hotkey})`}
+                            >
+                              {renderPositionArrow(opt.value, 12)}
+                              <span>{opt.shortLabel}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
 
-                <button
-                  type="button"
-                  className="header-icon-btn"
-                  onClick={handleToggleVisibility}
-                  data-no-sticky="true"
-                  title={`Hide notch (${settings.hotkeys.toggleChord})`}
-                  aria-label={`Hide notch (${settings.hotkeys.toggleChord})`}
-                >
-                  <EyeOff size={14} strokeWidth={2} />
-                </button>
-              </div>
-            </header>
+                  <button
+                    type="button"
+                    className={`header-icon-btn ${runtime.pinnedOpen ? 'is-pinned' : ''}`}
+                    onClick={handleTogglePinOpen}
+                    aria-pressed={runtime.pinnedOpen}
+                    title={
+                      runtime.pinnedOpen
+                        ? 'Unpin notch (auto-collapse on leave)'
+                        : 'Pin notch open'
+                    }
+                    aria-label={runtime.pinnedOpen ? 'Unpin notch' : 'Pin notch open'}
+                  >
+                    {runtime.pinnedOpen ? (
+                      <PinOff size={14} strokeWidth={2} />
+                    ) : (
+                      <Pin size={14} strokeWidth={2} />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="header-icon-btn"
+                    onClick={() => handleOpenDashboard('overview')}
+                    title="Open Nook Dashboard"
+                    aria-label="Open Nook Dashboard"
+                  >
+                    <SlidersHorizontal size={14} strokeWidth={2} />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="header-icon-btn"
+                    onClick={handleCollapse}
+                    data-no-sticky="true"
+                    title="Collapse notch (Esc)"
+                    aria-label="Collapse notch"
+                  >
+                    {renderCollapseIcon()}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="header-icon-btn"
+                    onClick={handleToggleVisibility}
+                    data-no-sticky="true"
+                    title={`Hide notch (${settings.hotkeys.toggleChord})`}
+                    aria-label={`Hide notch (${settings.hotkeys.toggleChord})`}
+                  >
+                    <EyeOff size={14} strokeWidth={2} />
+                  </button>
+                </div>
+              </header>
+            )}
 
             {/* Active Mode Surface */}
-            <main className="notch-body">
+            <main className="notch-body" data-position={position}>
               {runtime.activeMode === 1 && (
                 <ModeClipboard
+                  position={position}
                   entries={clipboard}
                   autoPaste={settings.autoPasteMode1}
                   hotkeys={settings.hotkeys}
@@ -783,6 +1168,7 @@ export const NotchApp: React.FC = () => {
 
               {runtime.activeMode === 2 && (
                 <ModeWorkspace
+                  position={position}
                   openWindows={openWindows}
                   pinnedApps={settings.pinnedApps}
                   onRegionSnip={handleRegionSnip}
@@ -799,6 +1185,7 @@ export const NotchApp: React.FC = () => {
 
               {runtime.activeMode === 3 && (
                 <ModeFocusMedia
+                  position={position}
                   media={media}
                   audio={audio}
                   focus={focus}
@@ -815,6 +1202,7 @@ export const NotchApp: React.FC = () => {
 
               {runtime.activeMode === 4 && (
                 <ModeTasks
+                  position={position}
                   tasks={tasks}
                   nowMs={nowMs}
                   onAddTask={handleAddTask}
@@ -830,7 +1218,7 @@ export const NotchApp: React.FC = () => {
             {runtime.toast && (
               <button
                 type="button"
-                className={`expanded-toast tone-${runtime.toast.tone}`}
+                className={`expanded-toast notch-toast tone-${runtime.toast.tone}`}
                 onClick={handleDismissToast}
                 title="Click to dismiss"
               >
@@ -838,7 +1226,7 @@ export const NotchApp: React.FC = () => {
                   className={`compact-mode-dot tone-${runtime.toast.tone}`}
                   aria-hidden="true"
                 />
-                <span>{runtime.toast.message}</span>
+                <span className="expanded-toast-text">{runtime.toast.message}</span>
               </button>
             )}
           </div>

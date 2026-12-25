@@ -5,14 +5,20 @@ import type {
   Rectangle,
 } from 'electron';
 import * as path from 'node:path';
-import { NOTCH_DIMENSIONS, createDefaultRuntimeState } from '../shared/defaults';
+import {
+  NOTCH_DIMENSIONS,
+  NOTCH_SIDE_DIMENSIONS,
+  createDefaultRuntimeState,
+} from '../shared/defaults';
 import type {
   BridgeOutsidePointerDownEvent,
   BridgeStatus,
   NookSettings,
   NotchExpandOptions,
   NotchMode,
+  NotchPosition,
   NotchRuntimeState,
+  OverlayFlatEdge,
   OverlayHitRectResult,
   OverlayInputFocusResult,
   OverlayRegionRect,
@@ -40,6 +46,7 @@ export const COMPACT_OVERLAY_REGION: OverlayRegionRect = {
   height: NOTCH_DIMENSIONS.collapsedHeight,
   radius: 18,
   topFlat: true,
+  flatEdge: 'top',
 };
 
 export const COMPACT_DUAL_OVERLAY_REGION: OverlayRegionRect = {
@@ -49,6 +56,7 @@ export const COMPACT_DUAL_OVERLAY_REGION: OverlayRegionRect = {
   height: NOTCH_DIMENSIONS.collapsedHeight,
   radius: 18,
   topFlat: true,
+  flatEdge: 'top',
 };
 
 export const EXPANDED_OVERLAY_REGION: OverlayRegionRect = {
@@ -58,7 +66,99 @@ export const EXPANDED_OVERLAY_REGION: OverlayRegionRect = {
   height: NOTCH_DIMENSIONS.expandedHeight,
   radius: 24,
   topFlat: true,
+  flatEdge: 'top',
 };
+
+export const LEFT_COMPACT_OVERLAY_REGION: OverlayRegionRect = {
+  x: 0,
+  y: Math.round((NOTCH_SIDE_DIMENSIONS.windowHeight - NOTCH_SIDE_DIMENSIONS.collapsedHeight) / 2),
+  width: NOTCH_SIDE_DIMENSIONS.collapsedWidth,
+  height: NOTCH_SIDE_DIMENSIONS.collapsedHeight,
+  radius: 18,
+  topFlat: false,
+  flatEdge: 'left',
+};
+
+export const LEFT_COMPACT_DUAL_OVERLAY_REGION: OverlayRegionRect = {
+  x: 0,
+  y: Math.round(
+    (NOTCH_SIDE_DIMENSIONS.windowHeight - NOTCH_SIDE_DIMENSIONS.collapsedDualHeight) / 2
+  ),
+  width: NOTCH_SIDE_DIMENSIONS.collapsedDualWidth,
+  height: NOTCH_SIDE_DIMENSIONS.collapsedDualHeight,
+  radius: 18,
+  topFlat: false,
+  flatEdge: 'left',
+};
+
+export const LEFT_EXPANDED_OVERLAY_REGION: OverlayRegionRect = {
+  x: 0,
+  y: Math.round((NOTCH_SIDE_DIMENSIONS.windowHeight - NOTCH_SIDE_DIMENSIONS.expandedHeight) / 2),
+  width: NOTCH_SIDE_DIMENSIONS.expandedWidth,
+  height: NOTCH_SIDE_DIMENSIONS.expandedHeight,
+  radius: 22,
+  topFlat: false,
+  flatEdge: 'left',
+};
+
+export const RIGHT_COMPACT_OVERLAY_REGION: OverlayRegionRect = {
+  x: NOTCH_SIDE_DIMENSIONS.windowWidth - NOTCH_SIDE_DIMENSIONS.collapsedWidth,
+  y: Math.round((NOTCH_SIDE_DIMENSIONS.windowHeight - NOTCH_SIDE_DIMENSIONS.collapsedHeight) / 2),
+  width: NOTCH_SIDE_DIMENSIONS.collapsedWidth,
+  height: NOTCH_SIDE_DIMENSIONS.collapsedHeight,
+  radius: 18,
+  topFlat: false,
+  flatEdge: 'right',
+};
+
+export const RIGHT_COMPACT_DUAL_OVERLAY_REGION: OverlayRegionRect = {
+  x: NOTCH_SIDE_DIMENSIONS.windowWidth - NOTCH_SIDE_DIMENSIONS.collapsedDualWidth,
+  y: Math.round(
+    (NOTCH_SIDE_DIMENSIONS.windowHeight - NOTCH_SIDE_DIMENSIONS.collapsedDualHeight) / 2
+  ),
+  width: NOTCH_SIDE_DIMENSIONS.collapsedDualWidth,
+  height: NOTCH_SIDE_DIMENSIONS.collapsedDualHeight,
+  radius: 18,
+  topFlat: false,
+  flatEdge: 'right',
+};
+
+export const RIGHT_EXPANDED_OVERLAY_REGION: OverlayRegionRect = {
+  x: NOTCH_SIDE_DIMENSIONS.windowWidth - NOTCH_SIDE_DIMENSIONS.expandedWidth,
+  y: Math.round((NOTCH_SIDE_DIMENSIONS.windowHeight - NOTCH_SIDE_DIMENSIONS.expandedHeight) / 2),
+  width: NOTCH_SIDE_DIMENSIONS.expandedWidth,
+  height: NOTCH_SIDE_DIMENSIONS.expandedHeight,
+  radius: 22,
+  topFlat: false,
+  flatEdge: 'right',
+};
+
+export function getCompactOverlayRegion(
+  position: NotchPosition,
+  compactWide = false
+): OverlayRegionRect {
+  if (position === 'left') {
+    return compactWide ? LEFT_COMPACT_DUAL_OVERLAY_REGION : LEFT_COMPACT_OVERLAY_REGION;
+  }
+  if (position === 'right') {
+    return compactWide ? RIGHT_COMPACT_DUAL_OVERLAY_REGION : RIGHT_COMPACT_OVERLAY_REGION;
+  }
+  return compactWide ? COMPACT_DUAL_OVERLAY_REGION : COMPACT_OVERLAY_REGION;
+}
+
+export function getExpandedOverlayRegion(position: NotchPosition): OverlayRegionRect {
+  if (position === 'left') {
+    return LEFT_EXPANDED_OVERLAY_REGION;
+  }
+  if (position === 'right') {
+    return RIGHT_EXPANDED_OVERLAY_REGION;
+  }
+  return EXPANDED_OVERLAY_REGION;
+}
+
+function normalizePosition(value: unknown): NotchPosition {
+  return value === 'left' || value === 'right' ? value : 'top';
+}
 
 type ExpandReason = 'none' | 'hover' | 'sticky' | 'hotkey';
 
@@ -71,6 +171,7 @@ export interface NotchOverlayBridge {
     width?: number;
     height?: number;
     coordinateSpace?: 'dip' | 'physical';
+    flatEdge?: OverlayFlatEdge;
     region?: OverlayRegionRect | null;
     clearRegion?: boolean;
   }): Promise<OverlayWindowConfigResult | null>;
@@ -82,6 +183,7 @@ export interface NotchOverlayBridge {
     height: number;
     radius?: number;
     topFlat?: boolean;
+    flatEdge?: OverlayFlatEdge;
   }): Promise<OverlayHitRectResult | null>;
   setWatchOutsideRect(params: {
     active: boolean;
@@ -222,6 +324,17 @@ export class NotchWindowController {
     this.getPreloadPathFn = options.getPreloadPath ?? defaultPreloadPath;
     this.getRendererTargetFn = options.getRendererTarget ?? defaultRendererTarget;
     this.platform = options.platform ?? process.platform;
+
+    const initialPosition = normalizePosition(options.getSettings().position);
+    this.runtime.position = initialPosition;
+    if (initialPosition !== 'top') {
+      this.windowBounds = {
+        x: 0,
+        y: 0,
+        width: NOTCH_SIDE_DIMENSIONS.windowWidth,
+        height: NOTCH_SIDE_DIMENSIONS.windowHeight,
+      };
+    }
   }
 
   create(): BrowserWindow {
@@ -518,16 +631,24 @@ export class NotchWindowController {
     const display = this.getTargetDisplay();
     const bounds = this.computeBoundsForDisplay(display);
     this.windowBounds = bounds;
+    let sizeChanged = false;
     try {
       const current = typeof win.getBounds === 'function' ? win.getBounds() : null;
+      sizeChanged =
+        !current || current.width !== bounds.width || current.height !== bounds.height;
       const changed =
-        !current ||
-        current.x !== bounds.x ||
-        current.y !== bounds.y ||
-        current.width !== bounds.width ||
-        current.height !== bounds.height;
+        sizeChanged || !current || current.x !== bounds.x || current.y !== bounds.y;
       if (changed) {
-        win.setBounds(bounds, false);
+        if (sizeChanged && typeof win.setResizable === 'function') {
+          win.setResizable(true);
+        }
+        try {
+          win.setBounds(bounds, false);
+        } finally {
+          if (sizeChanged && typeof win.setResizable === 'function') {
+            win.setResizable(false);
+          }
+        }
       }
       if (this.runtime.visible && !this.suspendedForCapture) {
         win.setAlwaysOnTop(true, 'screen-saver');
@@ -537,9 +658,70 @@ export class NotchWindowController {
     }
 
     if (syncOverlay) {
+      if (sizeChanged) {
+        this.overlayConfiguredForCurrentWindow = false;
+      }
       this.configureNativeOverlay();
       this.syncOutsideWatch(true);
+      if (sizeChanged && this.runtime.visible && !this.suspendedForCapture) {
+        this.schedulePostShowResync();
+      }
     }
+  }
+
+  setPosition(
+    position: NotchPosition,
+    options?: { showToast?: boolean }
+  ): NotchRuntimeState {
+    const nextPosition = normalizePosition(position);
+    const positionChanged = this.runtime.position !== nextPosition;
+    const wasHidden = !this.runtime.visible;
+
+    this.clearHoverExpandTimer();
+    this.clearHoverCollapseTimer();
+    this.clearCollapseRegionTimer();
+    this.requireCursorExitBeforeHoverExpand = false;
+
+    if (!positionChanged && !wasHidden) {
+      if (options?.showToast) {
+        this.showPositionToast(nextPosition);
+      }
+      return this.getRuntimeState();
+    }
+
+    this.runtime.position = nextPosition;
+
+    if (wasHidden) {
+      this.runtime.visible = true;
+      if (!this.suspendedForCapture) {
+        this.reposition(false);
+        this.overlayConfiguredForCurrentWindow = false;
+        this.hadBeenHidden = true;
+        this.showWindowInactive();
+      }
+    } else if (!this.suspendedForCapture) {
+      this.overlayConfiguredForCurrentWindow = false;
+      this.reposition(true);
+      this.schedulePostShowResync();
+    }
+
+    if (options?.showToast) {
+      this.showPositionToast(nextPosition);
+    } else {
+      this.emitRuntime();
+    }
+
+    return this.getRuntimeState();
+  }
+
+  private showPositionToast(position: NotchPosition): void {
+    const label =
+      position === 'left'
+        ? 'Docked Left'
+        : position === 'right'
+          ? 'Docked Right'
+          : 'Docked Top';
+    this.showToast(label, 'sage');
   }
 
   setMode(mode: NotchMode): NotchRuntimeState {
@@ -672,13 +854,14 @@ export class NotchWindowController {
 
     if (nextWide) {
       this.clearCollapseRegionTimer();
-      this.applyOverlayRegion(COMPACT_DUAL_OVERLAY_REGION);
+      this.applyOverlayRegion(this.getCompactRegion());
       return;
     }
 
     const previousPending = this.pendingCollapseFromRegion;
     this.clearCollapseRegionTimer();
-    this.pendingCollapseFromRegion = previousPending ?? COMPACT_DUAL_OVERLAY_REGION;
+    this.pendingCollapseFromRegion =
+      previousPending ?? getCompactOverlayRegion(this.runtime.position, true);
     this.collapseRegionTimer = setTimeout(() => {
       this.collapseRegionTimer = null;
       this.pendingCollapseFromRegion = null;
@@ -862,7 +1045,7 @@ export class NotchWindowController {
     } else if (!this.suspendedForCapture && this.win && !this.win.isDestroyed()) {
       this.win.setAlwaysOnTop(true, 'screen-saver');
       // Apply expanded SetWindowRgn FIRST so FIFO bridge watch-rect reads expanded bounds.
-      this.applyOverlayRegion(EXPANDED_OVERLAY_REGION);
+      this.applyOverlayRegion(this.getExpandedRegion());
       this.syncOutsideWatch();
     }
 
@@ -917,7 +1100,7 @@ export class NotchWindowController {
 
     // Let CSS shrink smoothly (~240ms) before tightening Win32 SetWindowRgn back to compact pill.
     // Re-entering or tapping during this window cancels the timer in enterExpanded().
-    this.pendingCollapseFromRegion = EXPANDED_OVERLAY_REGION;
+    this.pendingCollapseFromRegion = this.getExpandedRegion();
     this.collapseRegionTimer = setTimeout(() => {
       this.collapseRegionTimer = null;
       this.pendingCollapseFromRegion = null;
@@ -928,15 +1111,19 @@ export class NotchWindowController {
   }
 
   private getCompactRegion(): OverlayRegionRect {
-    return this.runtime.compactWide ? COMPACT_DUAL_OVERLAY_REGION : COMPACT_OVERLAY_REGION;
+    return getCompactOverlayRegion(this.runtime.position, this.runtime.compactWide);
+  }
+
+  private getExpandedRegion(): OverlayRegionRect {
+    return getExpandedOverlayRegion(this.runtime.position);
   }
 
   private getActiveRegion(): OverlayRegionRect {
     if (this.runtime.expanded) {
-      return EXPANDED_OVERLAY_REGION;
+      return this.getExpandedRegion();
     }
     if (this.collapseRegionTimer !== null) {
-      return this.pendingCollapseFromRegion ?? EXPANDED_OVERLAY_REGION;
+      return this.pendingCollapseFromRegion ?? this.getExpandedRegion();
     }
     return this.getCompactRegion();
   }
@@ -993,6 +1180,7 @@ export class NotchWindowController {
       height: region.height,
       radius: region.radius,
       topFlat: region.topFlat,
+      flatEdge: region.flatEdge,
     });
   }
 
@@ -1042,6 +1230,24 @@ export class NotchWindowController {
   // -------------------------------------------------------------------------
 
   private computeBoundsForDisplay(display: Display): Rectangle {
+    const position = this.runtime.position;
+    if (position === 'left' || position === 'right') {
+      const width = NOTCH_SIDE_DIMENSIONS.windowWidth;
+      const height = NOTCH_SIDE_DIMENSIONS.windowHeight;
+      const workArea = display.workArea ?? display.bounds;
+      const x =
+        position === 'left'
+          ? Math.round(workArea.x)
+          : Math.round(workArea.x + workArea.width - width);
+      const centeredY = Math.round(workArea.y + (workArea.height - height) / 2);
+      const maxY = Math.round(workArea.y + workArea.height - height);
+      const y =
+        workArea.height >= height
+          ? Math.max(Math.round(workArea.y), Math.min(maxY, centeredY))
+          : Math.round(workArea.y);
+      return { x, y, width, height };
+    }
+
     const width = NOTCH_DIMENSIONS.windowWidth;
     const height = NOTCH_DIMENSIONS.windowHeight;
     const x = Math.round(display.bounds.x + (display.bounds.width - width) / 2);
@@ -1090,57 +1296,53 @@ export class NotchWindowController {
     }, POINTER_POLL_INTERVAL_MS);
   }
 
-  private getLiveAnchor(): { centerX: number; topY: number } {
+  private getLiveWindowBounds(): Rectangle {
     try {
       const display = this.getTargetDisplay();
-      return {
-        centerX: display.bounds.x + display.bounds.width / 2,
-        topY: display.bounds.y,
-      };
+      return this.computeBoundsForDisplay(display);
     } catch {
-      return {
-        centerX: this.windowBounds.x + this.windowBounds.width / 2,
-        topY: this.windowBounds.y,
-      };
+      return this.windowBounds;
     }
   }
 
-  private isPointInsideCompactRect(
+  private isPointInsideRegionRect(
     point: { x: number; y: number },
-    centerX: number,
-    topY: number
+    bounds: Rectangle,
+    region: OverlayRegionRect,
+    pad: number
   ): boolean {
-    const compactWidth = this.runtime.compactWide
-      ? NOTCH_DIMENSIONS.collapsedDualWidth
-      : NOTCH_DIMENSIONS.collapsedWidth;
-    const halfW = compactWidth / 2 + COLLAPSED_HIT_PAD_PX;
-    return (
-      point.x >= centerX - halfW &&
-      point.x <= centerX + halfW &&
-      point.y >= topY - 2 &&
-      point.y <= topY + NOTCH_DIMENSIONS.collapsedHeight + COLLAPSED_HIT_PAD_PX
-    );
+    const left = bounds.x + region.x;
+    const top = bounds.y + region.y;
+    const right = left + region.width;
+    const bottom = top + region.height;
+
+    const edge = region.flatEdge ?? (region.topFlat ? 'top' : 'none');
+    const minX = edge === 'left' ? left - 2 : left - pad;
+    const maxX = edge === 'right' ? right + 2 : right + pad;
+    const minY = edge === 'top' ? top - 2 : top - pad;
+    const maxY = bottom + pad;
+
+    return point.x >= minX && point.x <= maxX && point.y >= minY && point.y <= maxY;
   }
 
-  private isPointInsideExpandedRect(
-    point: { x: number; y: number },
-    centerX: number,
-    topY: number
-  ): boolean {
-    const halfW = NOTCH_DIMENSIONS.expandedWidth / 2 + EXPANDED_HIT_HALO_PX;
-    return (
-      point.x >= centerX - halfW &&
-      point.x <= centerX + halfW &&
-      point.y >= topY - 2 &&
-      point.y <= topY + NOTCH_DIMENSIONS.expandedHeight + EXPANDED_HIT_HALO_PX
+  private isPointInsideCompactRect(point: { x: number; y: number }, bounds: Rectangle): boolean {
+    return this.isPointInsideRegionRect(point, bounds, this.getCompactRegion(), COLLAPSED_HIT_PAD_PX);
+  }
+
+  private isPointInsideExpandedRect(point: { x: number; y: number }, bounds: Rectangle): boolean {
+    return this.isPointInsideRegionRect(
+      point,
+      bounds,
+      this.getExpandedRegion(),
+      EXPANDED_HIT_HALO_PX
     );
   }
 
   private isCursorInsideCompactRect(): boolean {
     try {
       const cursor = this.electron.screen.getCursorScreenPoint();
-      const { centerX, topY } = this.getLiveAnchor();
-      return this.isPointInsideCompactRect(cursor, centerX, topY);
+      const bounds = this.getLiveWindowBounds();
+      return this.isPointInsideCompactRect(cursor, bounds);
     } catch {
       return false;
     }
@@ -1149,8 +1351,8 @@ export class NotchWindowController {
   private isCursorInsideExpandedRect(): boolean {
     try {
       const cursor = this.electron.screen.getCursorScreenPoint();
-      const { centerX, topY } = this.getLiveAnchor();
-      return this.isPointInsideExpandedRect(cursor, centerX, topY);
+      const bounds = this.getLiveWindowBounds();
+      return this.isPointInsideExpandedRect(cursor, bounds);
     } catch {
       return false;
     }
@@ -1170,10 +1372,10 @@ export class NotchWindowController {
     }
 
     const settings = this.getSettings();
-    const { centerX, topY } = this.getLiveAnchor();
+    const bounds = this.getLiveWindowBounds();
 
     if (!this.runtime.expanded) {
-      const insidePill = this.isPointInsideCompactRect(cursor, centerX, topY);
+      const insidePill = this.isPointInsideCompactRect(cursor, bounds);
       if (!insidePill) {
         this.clearHoverExpandTimer();
         this.requireCursorExitBeforeHoverExpand = false;
@@ -1202,7 +1404,7 @@ export class NotchWindowController {
       return;
     }
 
-    const insideExpanded = this.isPointInsideExpandedRect(cursor, centerX, topY);
+    const insideExpanded = this.isPointInsideExpandedRect(cursor, bounds);
 
     if (insideExpanded) {
       this.clearHoverCollapseTimer();

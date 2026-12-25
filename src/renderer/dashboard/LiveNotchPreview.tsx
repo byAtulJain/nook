@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Camera,
   Check,
   Eye,
@@ -19,6 +22,7 @@ import type {
   MediaSessionState,
   NookSettings,
   NotchMode,
+  NotchPosition,
   NotchRuntimeState,
   OpenWindowInfo,
   TodoTask,
@@ -28,6 +32,7 @@ import modeWorkspaceIcon from '../../../assets/icons/mode-workspace.png';
 import modeFocusIcon from '../../../assets/icons/mode-focus.png';
 import modeTasksIcon from '../../../assets/icons/mode-tasks.png';
 import nookMascotIcon from '../../../assets/icons/nook-mascot.png';
+import { KeycapCombo } from './ShortcutsModesView';
 
 interface LiveNotchPreviewProps {
   runtime: NotchRuntimeState;
@@ -39,15 +44,25 @@ interface LiveNotchPreviewProps {
   audio: AudioState;
   tasks: TodoTask[];
   onSetMode: (mode: NotchMode) => void;
+  onSetPosition: (position: NotchPosition) => void;
   onSetExpanded: (expanded: boolean) => void;
   onToggleVisibility: () => void;
 }
 
-const MODE_OPTIONS: Array<{ mode: NotchMode; label: string; short: string; icon: string }> = [
-  { mode: 1, label: 'Clipboard', short: 'Vault', icon: modeClipboardIcon },
-  { mode: 2, label: 'Workspace', short: 'Workspace', icon: modeWorkspaceIcon },
-  { mode: 3, label: 'Focus', short: 'Focus', icon: modeFocusIcon },
-  { mode: 4, label: 'Tasks', short: 'Tasks', icon: modeTasksIcon },
+const MODE_OPTIONS: Array<{ mode: NotchMode; label: string; short: string; sideShort: string; icon: string }> = [
+  { mode: 1, label: 'Clipboard', short: 'Vault', sideShort: 'Vault', icon: modeClipboardIcon },
+  { mode: 2, label: 'Workspace', short: 'Workspace', sideShort: 'Work', icon: modeWorkspaceIcon },
+  { mode: 3, label: 'Focus', short: 'Focus', sideShort: 'Focus', icon: modeFocusIcon },
+  { mode: 4, label: 'Tasks', short: 'Tasks', sideShort: 'Tasks', icon: modeTasksIcon },
+];
+
+const POSITION_OPTIONS: ReadonlyArray<{
+  value: NotchPosition;
+  label: string;
+}> = [
+  { value: 'left', label: 'Left' },
+  { value: 'top', label: 'Top' },
+  { value: 'right', label: 'Right' },
 ];
 
 function formatTimer(seconds: number): string {
@@ -87,10 +102,14 @@ export const LiveNotchPreview: React.FC<LiveNotchPreviewProps> = ({
   audio,
   tasks,
   onSetMode,
+  onSetPosition,
   onSetExpanded,
   onToggleVisibility,
 }) => {
   const [brokenPosterUrl, setBrokenPosterUrl] = useState<string | null>(null);
+
+  const position: NotchPosition = runtime.position ?? settings.position ?? 'top';
+  const isSide = position === 'left' || position === 'right';
 
   const topThree = clipboard.slice(0, 3);
   const openTasksCount = tasks.filter((t) => !t.completed).length;
@@ -145,106 +164,247 @@ export const LiveNotchPreview: React.FC<LiveNotchPreviewProps> = ({
   };
 
   const collapsedSummary = getCollapsedSummary();
+  const [timerMins, timerSecs] = timerLabel.split(':');
+
+  const edgeLabel =
+    position === 'left'
+      ? 'LEFT SCREEN EDGE'
+      : position === 'right'
+        ? 'RIGHT SCREEN EDGE'
+        : 'TOP SCREEN EDGE';
+
+  const stageCaption =
+    position === 'left'
+      ? 'Changes here control the live Nook notch docked to the left edge of your display in real time.'
+      : position === 'right'
+        ? 'Changes here control the live Nook notch docked to the right edge of your display in real time.'
+        : 'Changes here control the live Nook notch at the top of your display in real time.';
+
+  const activePositionHotkey =
+    position === 'left'
+      ? settings.hotkeys.positionLeft
+      : position === 'right'
+        ? settings.hotkeys.positionRight
+        : settings.hotkeys.positionTop;
+
+  const renderPosIcon = (pos: NotchPosition) => {
+    if (pos === 'left') return <ArrowLeft size={12} />;
+    if (pos === 'right') return <ArrowRight size={12} />;
+    return <ArrowUp size={12} />;
+  };
 
   return (
     <section className="nook-stage-card" aria-label="Live Notch Preview">
-      <div className="nook-stage-viewport">
-        <div className="nook-stage-mount">
+      <div className={`nook-stage-viewport is-pos-${position}`} data-position={position}>
+        <div className={`nook-stage-mount is-pos-${position}`} data-position={position}>
           {!runtime.visible ? (
             <button
               type="button"
-              className="nook-mini-hidden"
+              className={`nook-mini-hidden${isSide ? ` is-side is-pos-${position}` : ''}`}
               onClick={onToggleVisibility}
               title="Click to show the notch"
             >
               <EyeOff size={13} />
-              <span>Notch hidden — click to show</span>
+              <span>{isSide ? 'Show' : 'Notch hidden — click to show'}</span>
             </button>
           ) : !runtime.expanded ? (
-            <button
-              type="button"
-              className={`nook-mini-notch is-collapsed${isDualLive ? ' is-dual' : ''}`}
-              onClick={() => onSetExpanded(true)}
-              title={
-                isDualLive
-                  ? `${trackLabel} · ${phaseLabel} ${timerLabel} — click to expand`
-                  : 'Click to expand live notch'
-              }
-            >
-              {isDualLive ? (
-                <div className="nook-mini-pill-bar is-dual">
-                  <span className="nook-mini-dual-media">
-                    {hasPoster ? (
+            isSide ? (
+              <button
+                type="button"
+                className={`nook-mini-notch is-collapsed is-side is-pos-${position}${
+                  isDualLive ? ' is-dual' : ''
+                }`}
+                onClick={() => onSetExpanded(true)}
+                title={
+                  isDualLive
+                    ? `${trackLabel} · ${phaseLabel} ${timerLabel} — click to expand`
+                    : 'Click to expand live notch'
+                }
+              >
+                <div className="nook-mini-v-pill">
+                  {isDualLive ? (
+                    <>
+                      <span className="nook-mini-v-media">
+                        {hasPoster ? (
+                          <img
+                            src={posterUrl}
+                            alt=""
+                            className="nook-mini-v-poster"
+                            onError={() => setBrokenPosterUrl(posterUrl ?? null)}
+                            draggable={false}
+                          />
+                        ) : (
+                          <img
+                            src={nookMascotIcon}
+                            alt=""
+                            className="nook-mini-v-mascot"
+                            draggable={false}
+                          />
+                        )}
+                        <span className="nook-mini-eq-bars" aria-hidden="true">
+                          <span className="nook-mini-eq-bar" />
+                          <span className="nook-mini-eq-bar" />
+                          <span className="nook-mini-eq-bar" />
+                        </span>
+                      </span>
+                      <span className="nook-mini-v-divider" aria-hidden="true" />
+                      <span className={`nook-mini-v-timer phase-${focus.phase}`}>
+                        <span>{timerMins}</span>
+                        <span>{timerSecs}</span>
+                      </span>
+                    </>
+                  ) : isFocusRunning ? (
+                    <>
                       <img
-                        src={posterUrl}
+                        src={nookMascotIcon}
                         alt=""
-                        className="nook-mini-poster"
-                        onError={() => setBrokenPosterUrl(posterUrl ?? null)}
+                        className="nook-mini-v-mascot"
                         draggable={false}
                       />
-                    ) : (
-                      <img src={nookMascotIcon} alt="" className="nook-mini-mode-img" draggable={false} />
-                    )}
-                    <span className="nook-mini-eq-bars" aria-hidden="true">
-                      <span className="nook-mini-eq-bar" />
-                      <span className="nook-mini-eq-bar" />
-                      <span className="nook-mini-eq-bar" />
-                    </span>
-                    <span className="nook-mini-pill-summary">{trackLabel}</span>
-                  </span>
-                  <span className="nook-mini-dual-divider" aria-hidden="true" />
-                  <span className={`nook-mini-timer-pill phase-${focus.phase}`}>
-                    <span className="nook-mini-timer-tag">{phaseLabel}</span>
-                    <span>{timerLabel}</span>
-                  </span>
-                </div>
-              ) : isFocusRunning ? (
-                <div className="nook-mini-pill-bar">
-                  <span className="nook-mini-pill-left">
-                    <img src={nookMascotIcon} alt="" className="nook-mini-mode-img" draggable={false} />
-                    <span className="nook-mini-pill-summary">{currentModeInfo.label}</span>
-                  </span>
-                  <span className={`nook-mini-timer-pill phase-${focus.phase}`}>
-                    <span className="nook-mini-timer-tag">{phaseLabel}</span>
-                    <span>{timerLabel}</span>
-                  </span>
-                </div>
-              ) : isMediaPlaying ? (
-                <div className="nook-mini-pill-bar">
-                  <span className="nook-mini-pill-left">
-                    {hasPoster ? (
+                      <span className={`nook-mini-v-timer phase-${focus.phase}`}>
+                        <span>{timerMins}</span>
+                        <span>{timerSecs}</span>
+                      </span>
+                    </>
+                  ) : isMediaPlaying ? (
+                    <>
+                      {hasPoster ? (
+                        <img
+                          src={posterUrl}
+                          alt=""
+                          className="nook-mini-v-poster"
+                          onError={() => setBrokenPosterUrl(posterUrl ?? null)}
+                          draggable={false}
+                        />
+                      ) : (
+                        <img
+                          src={nookMascotIcon}
+                          alt=""
+                          className="nook-mini-v-mascot"
+                          draggable={false}
+                        />
+                      )}
+                      <span className="nook-mini-eq-bars" aria-hidden="true">
+                        <span className="nook-mini-eq-bar" />
+                        <span className="nook-mini-eq-bar" />
+                        <span className="nook-mini-eq-bar" />
+                      </span>
                       <img
-                        src={posterUrl}
+                        src={currentModeInfo.icon}
                         alt=""
-                        className="nook-mini-poster"
-                        onError={() => setBrokenPosterUrl(posterUrl ?? null)}
+                        className="nook-mini-mode-img"
                         draggable={false}
                       />
-                    ) : (
-                      <img src={nookMascotIcon} alt="" className="nook-mini-mode-img" draggable={false} />
-                    )}
-                    <span className="nook-mini-eq-bars" aria-hidden="true">
-                      <span className="nook-mini-eq-bar" />
-                      <span className="nook-mini-eq-bar" />
-                      <span className="nook-mini-eq-bar" />
+                    </>
+                  ) : (
+                    <>
+                      <img
+                        src={nookMascotIcon}
+                        alt=""
+                        className="nook-mini-v-mascot"
+                        draggable={false}
+                      />
+                      <span className={`nook-mini-dot nook-mini-dot-${runtime.activeMode}`} />
+                      <img
+                        src={currentModeInfo.icon}
+                        alt=""
+                        className="nook-mini-mode-img"
+                        draggable={false}
+                      />
+                    </>
+                  )}
+                </div>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={`nook-mini-notch is-collapsed${isDualLive ? ' is-dual' : ''}`}
+                onClick={() => onSetExpanded(true)}
+                title={
+                  isDualLive
+                    ? `${trackLabel} · ${phaseLabel} ${timerLabel} — click to expand`
+                    : 'Click to expand live notch'
+                }
+              >
+                {isDualLive ? (
+                  <div className="nook-mini-pill-bar is-dual">
+                    <span className="nook-mini-dual-media">
+                      {hasPoster ? (
+                        <img
+                          src={posterUrl}
+                          alt=""
+                          className="nook-mini-poster"
+                          onError={() => setBrokenPosterUrl(posterUrl ?? null)}
+                          draggable={false}
+                        />
+                      ) : (
+                        <img src={nookMascotIcon} alt="" className="nook-mini-mode-img" draggable={false} />
+                      )}
+                      <span className="nook-mini-eq-bars" aria-hidden="true">
+                        <span className="nook-mini-eq-bar" />
+                        <span className="nook-mini-eq-bar" />
+                        <span className="nook-mini-eq-bar" />
+                      </span>
+                      <span className="nook-mini-pill-summary">{trackLabel}</span>
                     </span>
-                    <span className="nook-mini-pill-summary">{trackLabel}</span>
-                  </span>
-                  <span className="nook-mini-pill-tag">PLAY</span>
-                </div>
-              ) : (
-                <div className="nook-mini-pill-bar">
-                  <span className="nook-mini-pill-left">
-                    <img src={currentModeInfo.icon} alt="" className="nook-mini-mode-img" />
-                    <span className="nook-mini-pill-summary">{collapsedSummary.text}</span>
-                  </span>
-                  <span className="nook-mini-pill-tag">{collapsedSummary.tag}</span>
-                </div>
-              )}
-            </button>
+                    <span className="nook-mini-dual-divider" aria-hidden="true" />
+                    <span className={`nook-mini-timer-pill phase-${focus.phase}`}>
+                      <span className="nook-mini-timer-tag">{phaseLabel}</span>
+                      <span>{timerLabel}</span>
+                    </span>
+                  </div>
+                ) : isFocusRunning ? (
+                  <div className="nook-mini-pill-bar">
+                    <span className="nook-mini-pill-left">
+                      <img src={nookMascotIcon} alt="" className="nook-mini-mode-img" draggable={false} />
+                      <span className="nook-mini-pill-summary">{currentModeInfo.label}</span>
+                    </span>
+                    <span className={`nook-mini-timer-pill phase-${focus.phase}`}>
+                      <span className="nook-mini-timer-tag">{phaseLabel}</span>
+                      <span>{timerLabel}</span>
+                    </span>
+                  </div>
+                ) : isMediaPlaying ? (
+                  <div className="nook-mini-pill-bar">
+                    <span className="nook-mini-pill-left">
+                      {hasPoster ? (
+                        <img
+                          src={posterUrl}
+                          alt=""
+                          className="nook-mini-poster"
+                          onError={() => setBrokenPosterUrl(posterUrl ?? null)}
+                          draggable={false}
+                        />
+                      ) : (
+                        <img src={nookMascotIcon} alt="" className="nook-mini-mode-img" draggable={false} />
+                      )}
+                      <span className="nook-mini-eq-bars" aria-hidden="true">
+                        <span className="nook-mini-eq-bar" />
+                        <span className="nook-mini-eq-bar" />
+                        <span className="nook-mini-eq-bar" />
+                      </span>
+                      <span className="nook-mini-pill-summary">{trackLabel}</span>
+                    </span>
+                    <span className="nook-mini-pill-tag">PLAY</span>
+                  </div>
+                ) : (
+                  <div className="nook-mini-pill-bar">
+                    <span className="nook-mini-pill-left">
+                      <img src={currentModeInfo.icon} alt="" className="nook-mini-mode-img" />
+                      <span className="nook-mini-pill-summary">{collapsedSummary.text}</span>
+                    </span>
+                    <span className="nook-mini-pill-tag">{collapsedSummary.tag}</span>
+                  </div>
+                )}
+              </button>
+            )
           ) : (
-            <div className="nook-mini-notch is-expanded">
-              <div className="nook-mini-header">
+            <div
+              className={`nook-mini-notch is-expanded${
+                isSide ? ` is-side is-pos-${position}` : ''
+              }`}
+            >
+              <div className={`nook-mini-header${isSide ? ' is-side' : ''}`}>
                 <div className="nook-mini-tabs" role="tablist" aria-label="Notch preview modes">
                   {MODE_OPTIONS.map((item) => (
                     <button
@@ -256,7 +416,7 @@ export const LiveNotchPreview: React.FC<LiveNotchPreviewProps> = ({
                       onClick={() => onSetMode(item.mode)}
                     >
                       <span className={`nook-mini-dot nook-mini-dot-${item.mode}`} />
-                      <span>{item.short}</span>
+                      <span>{isSide ? item.sideShort : item.short}</span>
                     </button>
                   ))}
                 </div>
@@ -269,7 +429,7 @@ export const LiveNotchPreview: React.FC<LiveNotchPreviewProps> = ({
                 </button>
               </div>
 
-              <div className="nook-mini-body">
+              <div className={`nook-mini-body${isSide ? ' is-side' : ''}`}>
                 {runtime.activeMode === 1 && (
                   topThree.length > 0 ? (
                     <div className="nook-mini-clip-list">
@@ -292,7 +452,7 @@ export const LiveNotchPreview: React.FC<LiveNotchPreviewProps> = ({
                 )}
 
                 {runtime.activeMode === 2 && (
-                  <div className="nook-mini-workspace-grid">
+                  <div className={`nook-mini-workspace-grid${isSide ? ' is-side' : ''}`}>
                     <div className="nook-mini-panel">
                       <span className="nook-mini-panel-label">Capture Tools</span>
                       <div className="nook-mini-chip-row">
@@ -329,7 +489,7 @@ export const LiveNotchPreview: React.FC<LiveNotchPreviewProps> = ({
                 )}
 
                 {runtime.activeMode === 3 && (
-                  <div className="nook-mini-focus-grid">
+                  <div className={`nook-mini-focus-grid${isSide ? ' is-side' : ''}`}>
                     <div className="nook-mini-panel">
                       <span className="nook-mini-panel-label">
                         {focus.phase === 'focus' ? 'Focus Session' : 'Break'} · {focus.status}
@@ -409,12 +569,10 @@ export const LiveNotchPreview: React.FC<LiveNotchPreviewProps> = ({
           )}
         </div>
 
-        <p className="nook-stage-caption">
-          Changes here control the live Nook notch at the top of your display in real time.
-        </p>
+        <p className="nook-stage-caption">{stageCaption}</p>
 
         <div className="nook-stage-chrome" aria-hidden="true">
-          <span className="nook-stage-meta">TOP SCREEN EDGE</span>
+          <span className="nook-stage-meta">{edgeLabel}</span>
           <span className="nook-stage-meta">
             {runtime.visible
               ? runtime.expanded
@@ -460,6 +618,45 @@ export const LiveNotchPreview: React.FC<LiveNotchPreviewProps> = ({
             {runtime.visible ? <EyeOff size={13} /> : <Eye size={13} />}
             <span>{runtime.visible ? 'Hide' : 'Show'}</span>
           </button>
+        </div>
+      </div>
+
+      <div className="nook-stage-position-bar">
+        <div className="nook-stage-position-left">
+          <span className="nook-stage-position-label">Dock Position</span>
+          <div
+            className="nook-pos-segmented"
+            role="radiogroup"
+            aria-label="Notch screen edge position"
+          >
+            {POSITION_OPTIONS.map((opt) => {
+              const active = position === opt.value;
+              const combo =
+                opt.value === 'left'
+                  ? settings.hotkeys.positionLeft
+                  : opt.value === 'right'
+                    ? settings.hotkeys.positionRight
+                    : settings.hotkeys.positionTop;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={`nook-pos-segmented-btn${active ? ' is-active' : ''}`}
+                  onClick={() => onSetPosition(opt.value)}
+                  title={`Dock ${opt.label} (${combo})`}
+                >
+                  {renderPosIcon(opt.value)}
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="nook-stage-position-shortcut" title="Current edge shortcut">
+          <KeycapCombo combo={activePositionHotkey} />
         </div>
       </div>
     </section>

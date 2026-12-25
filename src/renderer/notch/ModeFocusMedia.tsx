@@ -15,11 +15,13 @@ import type {
   FocusTimerState,
   MediaControlAction,
   MediaSessionState,
+  NotchPosition,
 } from '@shared/types';
 import modeFocusIcon from '../../../assets/icons/mode-focus.png';
 import { formatTimer } from './utils';
 
 export interface ModeFocusMediaProps {
+  position?: NotchPosition;
   media: MediaSessionState;
   audio: AudioState;
   focus: FocusTimerState;
@@ -34,6 +36,7 @@ export interface ModeFocusMediaProps {
 }
 
 export const ModeFocusMedia: React.FC<ModeFocusMediaProps> = ({
+  position = 'top',
   media,
   audio,
   focus,
@@ -49,6 +52,7 @@ export const ModeFocusMedia: React.FC<ModeFocusMediaProps> = ({
   const [draggingVolume, setDraggingVolume] = useState<number | null>(null);
   const [brokenPosterUrl, setBrokenPosterUrl] = useState<string | null>(null);
   const lastDispatchRef = useRef<number>(0);
+  const isSide = position === 'left' || position === 'right';
 
   useEffect(() => {
     setDraggingVolume(null);
@@ -81,7 +85,10 @@ export const ModeFocusMedia: React.FC<ModeFocusMediaProps> = ({
   };
 
   return (
-    <section className="mode-focus-grid" aria-label="Focus and Media Hub">
+    <section
+      className={`mode-focus-grid${isSide ? ' is-side' : ''}`}
+      aria-label="Focus and Media Hub"
+    >
       {/* Left Card: Now Playing + Master Volume */}
       <div className="hub-card">
         <div className="hub-card-header">

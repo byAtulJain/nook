@@ -2,19 +2,31 @@ import React, { useEffect } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpCircle,
   Compass,
+  ExternalLink,
   FolderOpen,
   Moon,
   Plus,
+  RefreshCw,
   Sun,
   Trash2,
 } from 'lucide-react';
-import type { DisplayInfo, NookSettings, NookSettingsPatch, ThemeMode } from '@shared/types';
+import type {
+  DisplayInfo,
+  NookSettings,
+  NookSettingsPatch,
+  NotchPosition,
+  ThemeMode,
+  UpdateState,
+} from '@shared/types';
 
 interface PreferencesViewProps {
   settings: NookSettings;
   displays: DisplayInfo[];
+  updateState: UpdateState;
   onRefreshDisplays: () => void;
+  onSetPosition: (position: NotchPosition) => void;
   onUpdateSettings: (patch: NookSettingsPatch) => void;
   onPickFolder: () => void;
   onOpenQuickFolder: () => void;
@@ -22,6 +34,38 @@ interface PreferencesViewProps {
   onRemovePinnedApp: (id: string) => void;
   onReorderPinnedApps: (ids: string[]) => void;
   onStartTutorial: () => void;
+  onCheckForUpdates: () => void;
+  onOpenStoreUpdate: () => void;
+}
+
+function formatPositionShortcut(combo: string): string {
+  return combo
+    .replace(/\bLeft\b/gi, '←')
+    .replace(/\bUp\b/gi, '↑')
+    .replace(/\bRight\b/gi, '→')
+    .replace(/\bDown\b/gi, '↓');
+}
+
+function formatLastChecked(iso: string | null): string | null {
+  if (!iso) return null;
+  const parsed = Date.parse(iso);
+  if (Number.isNaN(parsed)) return null;
+  const diffMs = Date.now() - parsed;
+  if (diffMs < 60_000) return 'just now';
+  if (diffMs < 3_600_000) {
+    const mins = Math.max(1, Math.floor(diffMs / 60_000));
+    return `${mins}m ago`;
+  }
+  const date = new Date(parsed);
+  const now = new Date();
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  if (sameDay) {
+    return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+  return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
 function getAppMonogram(name: string): string {
@@ -34,7 +78,9 @@ function getAppMonogram(name: string): string {
 export const PreferencesView: React.FC<PreferencesViewProps> = ({
   settings,
   displays,
+  updateState,
   onRefreshDisplays,
+  onSetPosition,
   onUpdateSettings,
   onPickFolder,
   onOpenQuickFolder,
@@ -42,7 +88,32 @@ export const PreferencesView: React.FC<PreferencesViewProps> = ({
   onRemovePinnedApp,
   onReorderPinnedApps,
   onStartTutorial,
+  onCheckForUpdates,
+  onOpenStoreUpdate,
 }) => {
+  const currentPosition: NotchPosition = settings.position ?? 'top';
+
+  const positionCards: ReadonlyArray<{
+    value: NotchPosition;
+    title: string;
+    hint: string;
+  }> = [
+    {
+      value: 'left',
+      title: 'Left Edge',
+      hint: formatPositionShortcut(settings.hotkeys.positionLeft),
+    },
+    {
+      value: 'top',
+      title: 'Top Edge',
+      hint: formatPositionShortcut(settings.hotkeys.positionTop),
+    },
+    {
+      value: 'right',
+      title: 'Right Edge',
+      hint: formatPositionShortcut(settings.hotkeys.positionRight),
+    },
+  ];
   useEffect(() => {
     onRefreshDisplays();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -76,6 +147,81 @@ export const PreferencesView: React.FC<PreferencesViewProps> = ({
 
   const displayedCaptureDir =
     settings.captureDir || settings.quickFolderDir || 'Pictures\\Nook Captures (Default)';
+
+  const lastCheckedLabel = formatLastChecked(updateState.lastCheckedAt);
+  const isCheckingUpdates = updateState.status === 'checking';
+
+  const renderUpdateStatus = () => {
+    switch (updateState.status) {
+      case 'checking':
+        return (
+          <div className="nook-update-status">
+            <span className="nook-status-dot is-ochre" aria-hidden="true" />
+            <span className="nook-update-status-body">Checking Microsoft Store…</span>
+          </div>
+        );
+      case 'available':
+        return (
+          <div className="nook-update-status is-available">
+            <span className="nook-status-dot is-terracotta" aria-hidden="true" />
+            <span className="nook-update-status-body">Update available on Microsoft Store</span>
+          </div>
+        );
+      case 'up-to-date':
+        return (
+          <div className="nook-update-status is-up-to-date">
+            <span className="nook-status-dot is-sage" aria-hidden="true" />
+            <span className="nook-update-status-body">
+              You&apos;re up to date
+              {lastCheckedLabel && (
+                <span className="nook-update-timestamp"> · Checked {lastCheckedLabel}</span>
+              )}
+            </span>
+          </div>
+        );
+      case 'unpackaged':
+        return (
+          <div className="nook-update-status">
+            <span className="nook-status-dot is-ochre" aria-hidden="true" />
+            <span className="nook-update-status-body">
+              Installed outside Microsoft Store — get automatic updates from Microsoft Store.{' '}
+              <button
+                type="button"
+                className="nook-inline-link-btn"
+                onClick={onOpenStoreUpdate}
+              >
+                Open Microsoft Store
+              </button>
+            </span>
+          </div>
+        );
+      case 'error':
+        return (
+          <div
+            className="nook-update-status"
+            title={updateState.error || undefined}
+          >
+            <span className="nook-status-dot" aria-hidden="true" />
+            <span className="nook-update-status-body">
+              Unable to check Microsoft Store right now. Try again shortly.
+            </span>
+          </div>
+        );
+      case 'idle':
+      default:
+        return (
+          <div className="nook-update-status">
+            <span className="nook-status-dot" aria-hidden="true" />
+            <span className="nook-update-status-body">
+              Automatic updates are delivered via Microsoft Store.
+              {lastCheckedLabel && (
+                <span className="nook-update-timestamp"> · Checked {lastCheckedLabel}</span>
+              )}
+            </span>
+          </div>
+        );
+    }
+  };
 
   return (
     <div className="nook-stack">
@@ -132,7 +278,7 @@ export const PreferencesView: React.FC<PreferencesViewProps> = ({
           <div className="nook-row-info">
             <div className="nook-row-title">Display monitor</div>
             <div className="nook-row-desc">
-              Choose which screen hosts the Nook top-edge notch.
+              Choose which screen hosts the Nook notch.
             </div>
           </div>
           <div className="nook-row-control">
@@ -150,6 +296,44 @@ export const PreferencesView: React.FC<PreferencesViewProps> = ({
                 </option>
               ))}
             </select>
+          </div>
+        </div>
+
+        <div className="nook-position-row">
+          <div className="nook-row-info">
+            <div className="nook-row-title">Notch Position</div>
+            <div className="nook-row-desc">
+              Dock horizontally at the top center or vertically along the left or right display edge.
+            </div>
+          </div>
+
+          <div
+            className="nook-position-grid"
+            role="radiogroup"
+            aria-label="Notch Position"
+          >
+            {positionCards.map((card) => {
+              const active = currentPosition === card.value;
+              return (
+                <button
+                  key={card.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={`nook-position-card${active ? ' is-active' : ''}`}
+                  onClick={() => onSetPosition(card.value)}
+                >
+                  <span
+                    className={`nook-pos-diagram is-${card.value}`}
+                    aria-hidden="true"
+                  >
+                    <span className="nook-pos-diagram-pill" />
+                  </span>
+                  <span className="nook-position-card-title">{card.title}</span>
+                  <span className="nook-position-card-hint">{card.hint}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -182,7 +366,7 @@ export const PreferencesView: React.FC<PreferencesViewProps> = ({
           <div className="nook-row-info">
             <div className="nook-row-title">Launch Nook at Windows startup</div>
             <div className="nook-row-desc">
-              Start silently in the top screen edge whenever you sign in to Windows.
+              Start silently at your docked screen edge whenever you sign in to Windows.
             </div>
           </div>
           <div className="nook-row-control">
@@ -298,6 +482,73 @@ export const PreferencesView: React.FC<PreferencesViewProps> = ({
             </div>
           ))
         )}
+      </section>
+
+      {/* About & Updates Card */}
+      <section className="nook-card" aria-label="About and Updates">
+        <div className="nook-card-header">
+          <div className="nook-card-header-text">
+            <h2 className="nook-card-title">About &amp; Updates</h2>
+            <p className="nook-card-desc">
+              Application version and Microsoft Store update status.
+            </p>
+          </div>
+        </div>
+
+        <div className="nook-row">
+          <div className="nook-row-info">
+            <div className="nook-row-title-line">
+              <span className="nook-row-title">
+                Nook Notch v{updateState.currentVersion}
+              </span>
+              <span className={`nook-pill${updateState.packaged ? ' nook-pill-sage' : ''}`}>
+                {updateState.packaged ? 'Microsoft Store MSIX' : 'Standalone Build'}
+              </span>
+            </div>
+            {renderUpdateStatus()}
+          </div>
+
+          {updateState.status === 'available' && (
+            <div className="nook-row-control">
+              <button
+                type="button"
+                className="nook-btn nook-btn-primary"
+                onClick={onOpenStoreUpdate}
+              >
+                <ArrowUpCircle size={14} />
+                <span>Update Now</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="nook-row">
+          <div className="nook-row-info">
+            <div className="nook-row-title">Software updates</div>
+            <div className="nook-row-desc">
+              Check Microsoft Store for newer releases or view the Store listing directly.
+            </div>
+          </div>
+          <div className="nook-row-control">
+            <button
+              type="button"
+              className="nook-btn"
+              disabled={isCheckingUpdates}
+              onClick={onCheckForUpdates}
+            >
+              <RefreshCw size={14} className={isCheckingUpdates ? 'nook-spin' : undefined} />
+              <span>Check for Updates</span>
+            </button>
+            <button
+              type="button"
+              className="nook-btn"
+              onClick={onOpenStoreUpdate}
+            >
+              <ExternalLink size={14} />
+              <span>Open Microsoft Store</span>
+            </button>
+          </div>
+        </div>
       </section>
     </div>
   );

@@ -9,11 +9,16 @@ import type {
   NotchRuntimeState,
   PinnedApp,
   TutorialState,
+  UpdateState,
 } from './types';
 
 export const APP_NAME = 'Nook';
 export const CLIPBOARD_MAX_ITEMS = 60;
 export const DEFAULT_CAPTURE_SUBDIR = 'Nook Captures';
+export const HOTKEY_DEFAULTS_VERSION = 2;
+export const MICROSOFT_STORE_PRODUCT_ID = '9NHWCJW7F17T';
+export const MICROSOFT_STORE_URI = `ms-windows-store://pdp/?ProductId=${MICROSOFT_STORE_PRODUCT_ID}`;
+export const MICROSOFT_STORE_WEB_URL = `https://apps.microsoft.com/detail/${MICROSOFT_STORE_PRODUCT_ID}`;
 
 /**
  * Notch geometry constants (logical CSS pixels).
@@ -28,9 +33,20 @@ export const NOTCH_DIMENSIONS = {
   expandedHeight: 288,
 } as const;
 
+export const NOTCH_SIDE_DIMENSIONS = {
+  windowWidth: 380,
+  windowHeight: 580,
+  collapsedWidth: 40,
+  collapsedHeight: 156,
+  collapsedDualWidth: 44,
+  collapsedDualHeight: 228,
+  expandedWidth: 336,
+  expandedHeight: 528,
+} as const;
+
 export const TUTORIAL_WINDOW_DIMENSIONS = {
   width: 468,
-  height: 224,
+  height: 278,
 } as const;
 
 /**
@@ -77,7 +93,7 @@ export const NOTCH_MODE_META: Record<
     shortLabel: 'Vault',
     description: 'Text snippets, links, images, and copied files with instant restore.',
     accent: NOOK_PALETTE.terracotta,
-    defaultHotkey: 'Alt+1',
+    defaultHotkey: 'Ctrl+Alt+1',
   },
   2: {
     mode: 2,
@@ -85,7 +101,7 @@ export const NOTCH_MODE_META: Record<
     shortLabel: 'Workspace',
     description: 'Open window switcher, pinned apps, region snip, and eyedropper.',
     accent: NOOK_PALETTE.ochre,
-    defaultHotkey: 'Alt+2',
+    defaultHotkey: 'Ctrl+Alt+2',
   },
   3: {
     mode: 3,
@@ -93,7 +109,7 @@ export const NOTCH_MODE_META: Record<
     shortLabel: 'Focus',
     description: 'Pomodoro timer, Windows media transport, volume, mic mute, and lock.',
     accent: NOOK_PALETTE.sage,
-    defaultHotkey: 'Alt+3',
+    defaultHotkey: 'Ctrl+Alt+3',
   },
   4: {
     mode: 4,
@@ -101,19 +117,22 @@ export const NOTCH_MODE_META: Record<
     shortLabel: 'Tasks',
     description: 'Quick to-do checklist persisted locally across restarts.',
     accent: NOOK_PALETTE.sage,
-    defaultHotkey: 'Alt+4',
+    defaultHotkey: 'Ctrl+Alt+4',
   },
 };
 
 export const DEFAULT_HOTKEYS: HotkeyConfig = {
   toggleChord: 'Ctrl+Alt',
-  mode1: 'Alt+1',
-  mode2: 'Alt+2',
-  mode3: 'Alt+3',
-  mode4: 'Alt+4',
-  paste1: 'Alt+Shift+1',
-  paste2: 'Alt+Shift+2',
-  paste3: 'Alt+Shift+3',
+  mode1: 'Ctrl+Alt+1',
+  mode2: 'Ctrl+Alt+2',
+  mode3: 'Ctrl+Alt+3',
+  mode4: 'Ctrl+Alt+4',
+  paste1: 'Alt+1',
+  paste2: 'Alt+2',
+  paste3: 'Alt+3',
+  positionLeft: 'Ctrl+Alt+Left',
+  positionTop: 'Ctrl+Alt+Up',
+  positionRight: 'Ctrl+Alt+Right',
   paused: false,
 };
 
@@ -142,6 +161,7 @@ export const DEFAULT_PINNED_APPS: PinnedApp[] = [
 
 export const DEFAULT_SETTINGS: NookSettings = {
   theme: 'light',
+  position: 'top',
   displayId: null,
   launchAtStartup: false,
   captureDir: '',
@@ -152,6 +172,7 @@ export const DEFAULT_SETTINGS: NookSettings = {
   focusMinutes: 25,
   breakMinutes: 5,
   onboardingCompleted: false,
+  hotkeyDefaultsVersion: HOTKEY_DEFAULTS_VERSION,
   hotkeys: { ...DEFAULT_HOTKEYS },
   pinnedApps: DEFAULT_PINNED_APPS.map((app) => ({ ...app })),
 };
@@ -205,6 +226,7 @@ export function createDefaultRuntimeState(): NotchRuntimeState {
     pinnedOpen: false,
     compactWide: false,
     activeMode: 1,
+    position: 'top',
     bridgeStatus: { ...DEFAULT_BRIDGE_STATUS },
     toast: null,
     tutorialHighlight: null,
@@ -215,10 +237,28 @@ export function createDefaultTutorialState(): TutorialState {
   return {
     active: false,
     step: 0,
-    totalSteps: 6,
+    totalSteps: 4,
     stepCompleted: false,
     stepFeedback: null,
     highlight: null,
     pointerOffsetX: 0,
+  };
+}
+
+export const DEFAULT_UPDATE_STATE: UpdateState = {
+  status: 'idle',
+  currentVersion: '0.0.0',
+  packaged: false,
+  mandatory: false,
+  updateCount: 0,
+  lastCheckedAt: null,
+  dismissed: false,
+  storeUrl: MICROSOFT_STORE_WEB_URL,
+};
+
+export function createDefaultUpdateState(currentVersion = '0.0.0'): UpdateState {
+  return {
+    ...DEFAULT_UPDATE_STATE,
+    currentVersion,
   };
 }

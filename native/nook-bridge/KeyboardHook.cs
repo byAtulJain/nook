@@ -210,6 +210,9 @@ namespace NookBridge
         public HotkeySpec Paste1;
         public HotkeySpec Paste2;
         public HotkeySpec Paste3;
+        public HotkeySpec PositionLeft;
+        public HotkeySpec PositionTop;
+        public HotkeySpec PositionRight;
         public bool Paused;
     }
 
@@ -223,6 +226,10 @@ namespace NookBridge
 
         private const uint LLKHF_INJECTED = 0x10;
         internal const uint NookInjectedExtraInfo = 0x4E4F4F4Bu;
+
+        private const uint INPUT_KEYBOARD = 1;
+        private const uint KEYEVENTF_KEYUP = 0x0002;
+        private const ushort VK_MENU_MASK = 0xE8;
 
         private const int VK_LSHIFT = 0xA0;
         private const int VK_RSHIFT = 0xA1;
@@ -248,6 +255,53 @@ namespace NookBridge
             public UIntPtr dwExtraInfo;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MOUSEINPUT
+        {
+            public int dx;
+            public int dy;
+            public uint mouseData;
+            public uint dwFlags;
+            public uint time;
+            public UIntPtr dwExtraInfo;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct KEYBDINPUT
+        {
+            public ushort wVk;
+            public ushort wScan;
+            public uint dwFlags;
+            public uint time;
+            public UIntPtr dwExtraInfo;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct HARDWAREINPUT
+        {
+            public uint uMsg;
+            public ushort wParamL;
+            public ushort wParamH;
+        }
+
+        [StructLayout(LayoutKind.Explicit)]
+        private struct InputUnion
+        {
+            [FieldOffset(0)]
+            public MOUSEINPUT mi;
+            [FieldOffset(0)]
+            public KEYBDINPUT ki;
+            [FieldOffset(0)]
+            public HARDWAREINPUT hi;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct INPUT
+        {
+            public uint type;
+            public InputUnion u;
+        }
+
         [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
 
@@ -263,6 +317,9 @@ namespace NookBridge
 
         [DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int vKey);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
         private IntPtr _hookHandle = IntPtr.Zero;
         private readonly LowLevelKeyboardProc _proc;
@@ -286,6 +343,10 @@ namespace NookBridge
         private bool _chordPolluted;
         private long _chordStartMs;
 
+        // Tracks whether an Alt-based Nook hotkey fired during the current Alt hold so
+        // releasing Alt never triggers Win32 SC_KEYMENU app menu-bar focus.
+        private bool _altComboFired;
+
         // Self-injection suppression window (used during ClipboardWatcher SendInput Ctrl+V)
         private long _suppressInjectedUntilMs;
 
@@ -302,7 +363,19 @@ namespace NookBridge
         public KeyboardHook()
         {
             _proc = new LowLevelKeyboardProc(HookCallback);
-            UpdateConfig("Ctrl+Alt", "Alt+1", "Alt+2", "Alt+3", false, "Alt+Shift+1", "Alt+Shift+2", "Alt+Shift+3", "Alt+4");
+            UpdateConfig(
+                "Ctrl+Alt",
+                "Ctrl+Alt+1",
+                "Ctrl+Alt+2",
+                "Ctrl+Alt+3",
+                false,
+                "Alt+1",
+                "Alt+2",
+                "Alt+3",
+                "Ctrl+Alt+4",
+                "Ctrl+Alt+Left",
+                "Ctrl+Alt+Up",
+                "Ctrl+Alt+Right");
         }
 
         public bool Start()
@@ -447,17 +520,23 @@ namespace NookBridge
             string paste1 = null,
             string paste2 = null,
             string paste3 = null,
-            string mode4 = null)
+            string mode4 = null,
+            string positionLeft = null,
+            string positionTop = null,
+            string positionRight = null)
         {
             HotkeyConfigSnapshot current = _config;
             string effToggle = toggleChord != null ? toggleChord : (current != null && current.ToggleChord != null ? current.ToggleChord.Raw : "Ctrl+Alt");
-            string effMode1 = mode1 != null ? mode1 : (current != null && current.Mode1 != null ? current.Mode1.Raw : "Alt+1");
-            string effMode2 = mode2 != null ? mode2 : (current != null && current.Mode2 != null ? current.Mode2.Raw : "Alt+2");
-            string effMode3 = mode3 != null ? mode3 : (current != null && current.Mode3 != null ? current.Mode3.Raw : "Alt+3");
-            string effMode4 = mode4 != null ? mode4 : (current != null && current.Mode4 != null ? current.Mode4.Raw : "Alt+4");
-            string effPaste1 = paste1 != null ? paste1 : (current != null && current.Paste1 != null ? current.Paste1.Raw : "Alt+Shift+1");
-            string effPaste2 = paste2 != null ? paste2 : (current != null && current.Paste2 != null ? current.Paste2.Raw : "Alt+Shift+2");
-            string effPaste3 = paste3 != null ? paste3 : (current != null && current.Paste3 != null ? current.Paste3.Raw : "Alt+Shift+3");
+            string effMode1 = mode1 != null ? mode1 : (current != null && current.Mode1 != null ? current.Mode1.Raw : "Ctrl+Alt+1");
+            string effMode2 = mode2 != null ? mode2 : (current != null && current.Mode2 != null ? current.Mode2.Raw : "Ctrl+Alt+2");
+            string effMode3 = mode3 != null ? mode3 : (current != null && current.Mode3 != null ? current.Mode3.Raw : "Ctrl+Alt+3");
+            string effMode4 = mode4 != null ? mode4 : (current != null && current.Mode4 != null ? current.Mode4.Raw : "Ctrl+Alt+4");
+            string effPaste1 = paste1 != null ? paste1 : (current != null && current.Paste1 != null ? current.Paste1.Raw : "Alt+1");
+            string effPaste2 = paste2 != null ? paste2 : (current != null && current.Paste2 != null ? current.Paste2.Raw : "Alt+2");
+            string effPaste3 = paste3 != null ? paste3 : (current != null && current.Paste3 != null ? current.Paste3.Raw : "Alt+3");
+            string effPosLeft = positionLeft != null ? positionLeft : (current != null && current.PositionLeft != null ? current.PositionLeft.Raw : "Ctrl+Alt+Left");
+            string effPosTop = positionTop != null ? positionTop : (current != null && current.PositionTop != null ? current.PositionTop.Raw : "Ctrl+Alt+Up");
+            string effPosRight = positionRight != null ? positionRight : (current != null && current.PositionRight != null ? current.PositionRight.Raw : "Ctrl+Alt+Right");
 
             HotkeyConfigSnapshot next = new HotkeyConfigSnapshot();
             next.ToggleChord = HotkeySpec.Parse(effToggle);
@@ -468,6 +547,9 @@ namespace NookBridge
             next.Paste1 = HotkeySpec.Parse(effPaste1);
             next.Paste2 = HotkeySpec.Parse(effPaste2);
             next.Paste3 = HotkeySpec.Parse(effPaste3);
+            next.PositionLeft = HotkeySpec.Parse(effPosLeft);
+            next.PositionTop = HotkeySpec.Parse(effPosTop);
+            next.PositionRight = HotkeySpec.Parse(effPosRight);
             next.Paused = paused;
 
             _config = next;
@@ -481,6 +563,9 @@ namespace NookBridge
             summary["paste1"] = next.Paste1.IsValid ? next.Paste1.Raw : string.Empty;
             summary["paste2"] = next.Paste2.IsValid ? next.Paste2.Raw : string.Empty;
             summary["paste3"] = next.Paste3.IsValid ? next.Paste3.Raw : string.Empty;
+            summary["positionLeft"] = next.PositionLeft.IsValid ? next.PositionLeft.Raw : string.Empty;
+            summary["positionTop"] = next.PositionTop.IsValid ? next.PositionTop.Raw : string.Empty;
+            summary["positionRight"] = next.PositionRight.IsValid ? next.PositionRight.Raw : string.Empty;
             summary["paused"] = next.Paused;
             return summary;
         }
@@ -558,6 +643,7 @@ namespace NookBridge
                 }
                 _chordActive = false;
                 _chordPolluted = false;
+                _altComboFired = false;
                 return false;
             }
 
@@ -571,7 +657,7 @@ namespace NookBridge
                     _keyDown[vk] = true;
                 }
 
-                // 1. Check non-modifier trigger combos (mode1, mode2, mode3, and non-modifier toggleChord)
+                // 1. Check non-modifier trigger combos (mode1..4, paste1..3, position, and non-modifier toggleChord)
                 if (!isModifierKey)
                 {
                     // If this key was already suppressed on initial down, keep suppressing auto-repeat
@@ -593,6 +679,14 @@ namespace NookBridge
                         RefreshSyntheticallyReleased();
                         _chordPolluted = true;
                         _chordActive = false;
+                        if ((curMods & HotkeyModifiers.Alt) != HotkeyModifiers.None)
+                        {
+                            _altComboFired = true;
+                            if (IsAsyncKeyDown(VK_LMENU) || IsAsyncKeyDown(VK_RMENU))
+                            {
+                                SendAltMenuMask();
+                            }
+                        }
                         if (vk >= 0 && vk < 256)
                         {
                             _suppressedKeys[vk] = true;
@@ -641,6 +735,18 @@ namespace NookBridge
                     _suppressedKeys[vk] = false;
                 }
 
+                if ((vk == VK_LMENU || vk == VK_RMENU) && _altComboFired)
+                {
+                    if (IsAsyncKeyDown(VK_LMENU) || IsAsyncKeyDown(VK_RMENU))
+                    {
+                        SendAltMenuMask();
+                    }
+                    if (!_lAlt && !_rAlt)
+                    {
+                        _altComboFired = false;
+                    }
+                }
+
                 if (cfg.ToggleChord != null && cfg.ToggleChord.IsValid && cfg.ToggleChord.IsModifierOnly)
                 {
                     HotkeyModifiers reqMods = cfg.ToggleChord.Modifiers;
@@ -678,6 +784,9 @@ namespace NookBridge
             if (MatchesSpec(cfg.Paste1, curMods, vk)) return "paste-1";
             if (MatchesSpec(cfg.Paste2, curMods, vk)) return "paste-2";
             if (MatchesSpec(cfg.Paste3, curMods, vk)) return "paste-3";
+            if (MatchesSpec(cfg.PositionLeft, curMods, vk)) return "position-left";
+            if (MatchesSpec(cfg.PositionTop, curMods, vk)) return "position-top";
+            if (MatchesSpec(cfg.PositionRight, curMods, vk)) return "position-right";
             if (cfg.ToggleChord != null && cfg.ToggleChord.IsValid && !cfg.ToggleChord.IsModifierOnly)
             {
                 if (MatchesSpec(cfg.ToggleChord, curMods, vk)) return "toggle-notch";
@@ -743,6 +852,30 @@ namespace NookBridge
         private static bool IsAsyncKeyDown(int vk)
         {
             return (GetAsyncKeyState(vk) & 0x8000) != 0;
+        }
+
+        private void SendAltMenuMask()
+        {
+            if (_hookHandle == IntPtr.Zero)
+            {
+                return;
+            }
+            INPUT[] inputs = new INPUT[2];
+            inputs[0].type = INPUT_KEYBOARD;
+            inputs[0].u.ki.wVk = VK_MENU_MASK;
+            inputs[0].u.ki.wScan = 0;
+            inputs[0].u.ki.dwFlags = 0u;
+            inputs[0].u.ki.time = 0;
+            inputs[0].u.ki.dwExtraInfo = new UIntPtr(NookInjectedExtraInfo);
+
+            inputs[1].type = INPUT_KEYBOARD;
+            inputs[1].u.ki.wVk = VK_MENU_MASK;
+            inputs[1].u.ki.wScan = 0;
+            inputs[1].u.ki.dwFlags = KEYEVENTF_KEYUP;
+            inputs[1].u.ki.time = 0;
+            inputs[1].u.ki.dwExtraInfo = new UIntPtr(NookInjectedExtraInfo);
+
+            SendInput(2u, inputs, Marshal.SizeOf(typeof(INPUT)));
         }
 
         private HotkeyModifiers GetCurrentModifiers()

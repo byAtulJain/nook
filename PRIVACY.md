@@ -37,7 +37,7 @@ All application state is stored locally in standard per-user Windows directories
 
 Nook Notch uses standard Windows Win32 and WinRT desktop APIs (`runFullTrust`) exclusively to power its local productivity features:
 
-- **Global Hotkeys (`WH_KEYBOARD_LL`):** Detects only your configured shortcut chords (such as `Ctrl+Alt`, `Alt+1`–`4`, and `Alt+Shift+1`–`3`). Keystrokes are **never** logged, recorded, stored, or transmitted. Hotkeys can be paused anytime from the Dashboard or System Tray.
+- **Global Hotkeys (`WH_KEYBOARD_LL`):** Detects only your configured shortcut chords (such as `Ctrl+Alt`, `Ctrl+Alt+1`–`4`, `Alt+1`–`3`, and `Ctrl+Alt+Left/Up/Right`). Keystrokes are **never** logged, recorded, stored, or transmitted. Hotkeys can be paused anytime from the Dashboard or System Tray.
 - **Outside-Click Collapse (`WH_MOUSE_LL`):** Active only while the Notch drawer is expanded, checking pointer coordinates in memory against the Notch bounds so clicking outside collapses it smoothly. Pointer coordinates are immediately discarded.
 - **Clipboard Listener (`WM_CLIPBOARDUPDATE`):** Listens for local copy events to populate your local Clipboard Vault.
 - **Media & Audio Controls (Windows SMTC & Core Audio):** Reads currently playing media title/artist/artwork from local Windows media sessions and toggles local speaker volume or microphone mute state. Nook Notch **never records microphone audio** or inspects audio streams.

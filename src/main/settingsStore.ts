@@ -3,12 +3,14 @@ import * as path from 'node:path';
 import {
   DEFAULT_HOTKEYS,
   DEFAULT_PINNED_APPS,
+  HOTKEY_DEFAULTS_VERSION,
   createDefaultSettings,
 } from '../shared/defaults';
 import type {
   HotkeyConfig,
   NookSettings,
   NookSettingsPatch,
+  NotchPosition,
   PinnedApp,
   ThemeMode,
 } from '../shared/types';
@@ -21,6 +23,26 @@ export interface SettingsStoreOptions {
 
 type SettingsListener = (settings: NookSettings) => void;
 
+const LEGACY_V1_HOTKEY_KEYS = [
+  'mode1',
+  'mode2',
+  'mode3',
+  'mode4',
+  'paste1',
+  'paste2',
+  'paste3',
+] as const;
+
+const LEGACY_V1_DEFAULT_HOTKEYS: Record<(typeof LEGACY_V1_HOTKEY_KEYS)[number], string> = {
+  mode1: 'Alt+1',
+  mode2: 'Alt+2',
+  mode3: 'Alt+3',
+  mode4: 'Alt+4',
+  paste1: 'Alt+Shift+1',
+  paste2: 'Alt+Shift+2',
+  paste3: 'Alt+Shift+3',
+};
+
 function clampInt(value: unknown, fallback: number, min: number, max: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return fallback;
@@ -30,6 +52,10 @@ function clampInt(value: unknown, fallback: number, min: number, max: number): n
 
 function sanitizeTheme(value: unknown, fallback: ThemeMode): ThemeMode {
   return value === 'dark' || value === 'light' ? value : fallback;
+}
+
+function sanitizePosition(value: unknown, fallback: NotchPosition): NotchPosition {
+  return value === 'top' || value === 'left' || value === 'right' ? value : fallback;
 }
 
 function sanitizeHotkeys(raw: unknown, fallback: HotkeyConfig): HotkeyConfig {
@@ -45,6 +71,9 @@ function sanitizeHotkeys(raw: unknown, fallback: HotkeyConfig): HotkeyConfig {
     paste1: str(obj.paste1, fallback.paste1),
     paste2: str(obj.paste2, fallback.paste2),
     paste3: str(obj.paste3, fallback.paste3),
+    positionLeft: str(obj.positionLeft, fallback.positionLeft),
+    positionTop: str(obj.positionTop, fallback.positionTop),
+    positionRight: str(obj.positionRight, fallback.positionRight),
     paused: typeof obj.paused === 'boolean' ? obj.paused : fallback.paused,
   };
 }
@@ -109,7 +138,11 @@ export class SettingsStore {
     this.filePath = options.filePath;
     this.defaultCaptureDir = options.defaultCaptureDir;
     this.onLoginItemSync = options.onLoginItemSync;
-    this.settings = this.loadFromDisk();
+    const loaded = this.loadFromDisk();
+    this.settings = loaded.settings;
+    if (loaded.needsPersist) {
+      this.persist();
+    }
   }
 
   private buildDefaults(): NookSettings {
@@ -142,6 +175,7 @@ export class SettingsStore {
 
     return {
       theme: sanitizeTheme(obj.theme, base.theme),
+      position: sanitizePosition(obj.position, base.position),
       displayId,
       launchAtStartup:
         typeof obj.launchAtStartup === 'boolean' ? obj.launchAtStartup : base.launchAtStartup,
@@ -160,22 +194,81 @@ export class SettingsStore {
         typeof obj.onboardingCompleted === 'boolean'
           ? obj.onboardingCompleted
           : base.onboardingCompleted,
+      hotkeyDefaultsVersion:
+        typeof obj.hotkeyDefaultsVersion === 'number' && Number.isFinite(obj.hotkeyDefaultsVersion)
+          ? Math.round(obj.hotkeyDefaultsVersion)
+          : (base.hotkeyDefaultsVersion ?? HOTKEY_DEFAULTS_VERSION),
       hotkeys: sanitizeHotkeys(obj.hotkeys, base.hotkeys),
       pinnedApps: sanitizePinnedApps(obj.pinnedApps, base.pinnedApps),
     };
   }
 
-  private loadFromDisk(): NookSettings {
+  private loadFromDisk(): { settings: NookSettings; needsPersist: boolean } {
     const defaults = this.buildDefaults();
     try {
       if (!fs.existsSync(this.filePath)) {
-        return defaults;
+        return { settings: defaults, needsPersist: false };
       }
       const rawText = fs.readFileSync(this.filePath, 'utf8');
       const parsed: unknown = JSON.parse(rawText);
-      return this.mergeSettings(defaults, parsed);
+      const obj =
+        typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
+      const savedVersion =
+        typeof obj.hotkeyDefaultsVersion === 'number' && Number.isFinite(obj.hotkeyDefaultsVersion)
+          ? Math.round(obj.hotkeyDefaultsVersion)
+          : 1;
+
+      let merged = this.mergeSettings(defaults, parsed);
+      let needsPersist = false;
+
+      if (savedVersion < HOTKEY_DEFAULTS_VERSION) {
+        const rawHotkeys =
+          typeof obj.hotkeys === 'object' && obj.hotkeys !== null
+            ? (obj.hotkeys as Record<string, unknown>)
+            : null;
+
+        if (rawHotkeys) {
+          const hasAnyLegacyField = LEGACY_V1_HOTKEY_KEYS.some((key) => {
+            const val = rawHotkeys[key];
+            return typeof val === 'string' && val.trim().length > 0;
+          });
+          const allPresentMatchLegacyDefaults =
+            hasAnyLegacyField &&
+            LEGACY_V1_HOTKEY_KEYS.every((key) => {
+              const val = rawHotkeys[key];
+              if (typeof val !== 'string' || val.trim().length === 0) {
+                return true;
+              }
+              return val.trim() === LEGACY_V1_DEFAULT_HOTKEYS[key];
+            });
+
+          if (allPresentMatchLegacyDefaults) {
+            merged = {
+              ...merged,
+              hotkeys: {
+                ...merged.hotkeys,
+                mode1: DEFAULT_HOTKEYS.mode1,
+                mode2: DEFAULT_HOTKEYS.mode2,
+                mode3: DEFAULT_HOTKEYS.mode3,
+                mode4: DEFAULT_HOTKEYS.mode4,
+                paste1: DEFAULT_HOTKEYS.paste1,
+                paste2: DEFAULT_HOTKEYS.paste2,
+                paste3: DEFAULT_HOTKEYS.paste3,
+              },
+            };
+          }
+        }
+
+        merged = {
+          ...merged,
+          hotkeyDefaultsVersion: HOTKEY_DEFAULTS_VERSION,
+        };
+        needsPersist = true;
+      }
+
+      return { settings: merged, needsPersist };
     } catch {
-      return defaults;
+      return { settings: defaults, needsPersist: false };
     }
   }
 

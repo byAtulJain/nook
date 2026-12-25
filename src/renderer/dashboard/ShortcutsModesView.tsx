@@ -15,10 +15,20 @@ export type HotkeyField =
   | 'mode4'
   | 'paste1'
   | 'paste2'
-  | 'paste3';
+  | 'paste3'
+  | 'positionLeft'
+  | 'positionTop'
+  | 'positionRight';
 
 const MODIFIER_ORDER = ['Ctrl', 'Alt', 'Shift', 'Win'] as const;
 type ModifierToken = (typeof MODIFIER_ORDER)[number];
+
+const KEYCAP_DISPLAY_MAP: Record<string, string> = {
+  Left: '←',
+  Up: '↑',
+  Right: '→',
+  Down: '↓',
+};
 
 export function splitHotkeyTokens(combo: string): string[] {
   return combo
@@ -34,12 +44,17 @@ export const KeycapCombo: React.FC<{ combo: string }> = ({ combo }) => {
   }
   return (
     <span className="nook-kbd-group">
-      {tokens.map((token, idx) => (
-        <React.Fragment key={`${token}-${idx}`}>
-          {idx > 0 && <span className="nook-kbd-plus">+</span>}
-          <kbd className="nook-kbd">{token}</kbd>
-        </React.Fragment>
-      ))}
+      {tokens.map((token, idx) => {
+        const displayToken = KEYCAP_DISPLAY_MAP[token] ?? token;
+        return (
+          <React.Fragment key={`${token}-${idx}`}>
+            {idx > 0 && <span className="nook-kbd-plus">+</span>}
+            <kbd className="nook-kbd" title={displayToken !== token ? token : undefined}>
+              {displayToken}
+            </kbd>
+          </React.Fragment>
+        );
+      })}
     </span>
   );
 };
@@ -119,6 +134,16 @@ function mapCodeToBridgeKey(e: KeyboardEvent): string | null {
     return codeMap[code];
   }
 
+  const keyArrowMap: Record<string, string> = {
+    ArrowUp: 'Up',
+    ArrowDown: 'Down',
+    ArrowLeft: 'Left',
+    ArrowRight: 'Right',
+  };
+  if (e.key in keyArrowMap) {
+    return keyArrowMap[e.key];
+  }
+
   // Fallback for single ASCII alphanumeric keys
   if (e.key.length === 1 && /^[a-zA-Z0-9]$/.test(e.key)) {
     return e.key.toUpperCase();
@@ -128,13 +153,14 @@ function mapCodeToBridgeKey(e: KeyboardEvent): string | null {
 
 interface ShortcutRowSpec {
   field: HotkeyField;
-  group: 'navigation' | 'paste';
+  group: 'navigation' | 'paste' | 'position';
   title: string;
   description: string;
   defaultCombo: string;
   allowModifierOnly: boolean;
   icon?: string;
   slotBadge?: '1' | '2' | '3';
+  dirBadge?: '←' | '↑' | '→';
 }
 
 const SHORTCUT_ROWS: ShortcutRowSpec[] = [
@@ -209,10 +235,38 @@ const SHORTCUT_ROWS: ShortcutRowSpec[] = [
     allowModifierOnly: false,
     slotBadge: '3',
   },
+  {
+    field: 'positionLeft',
+    group: 'position',
+    title: 'Dock Left',
+    description: 'Move the notch vertically to the left edge of your display.',
+    defaultCombo: DEFAULT_HOTKEYS.positionLeft,
+    allowModifierOnly: false,
+    dirBadge: '←',
+  },
+  {
+    field: 'positionTop',
+    group: 'position',
+    title: 'Dock Top',
+    description: 'Move the notch horizontally to the top center of your display.',
+    defaultCombo: DEFAULT_HOTKEYS.positionTop,
+    allowModifierOnly: false,
+    dirBadge: '↑',
+  },
+  {
+    field: 'positionRight',
+    group: 'position',
+    title: 'Dock Right',
+    description: 'Move the notch vertically to the right edge of your display.',
+    defaultCombo: DEFAULT_HOTKEYS.positionRight,
+    allowModifierOnly: false,
+    dirBadge: '→',
+  },
 ];
 
 const NAVIGATION_SHORTCUT_ROWS = SHORTCUT_ROWS.filter((row) => row.group === 'navigation');
 const PASTE_SHORTCUT_ROWS = SHORTCUT_ROWS.filter((row) => row.group === 'paste');
+const POSITION_SHORTCUT_ROWS = SHORTCUT_ROWS.filter((row) => row.group === 'position');
 
 interface ShortcutsModesViewProps {
   settings: NookSettings;
@@ -383,8 +437,10 @@ export const ShortcutsModesView: React.FC<ShortcutsModesViewProps> = ({
               field: recordingField,
               text:
                 spec.group === 'paste'
-                  ? 'Hold a modifier and press a key (for example Alt + Shift + 1).'
-                  : 'Hold a modifier and press a key (for example Alt + 1).',
+                  ? 'Hold a modifier and press a key (for example Alt + 1).'
+                  : spec.group === 'position'
+                    ? 'Hold a modifier and press a key (for example Ctrl + Alt + ←).'
+                    : 'Hold a modifier and press a key (for example Ctrl + Alt + 1).',
             });
           }
         }
@@ -418,6 +474,9 @@ export const ShortcutsModesView: React.FC<ShortcutsModesViewProps> = ({
     settings.hotkeys.paste1 === DEFAULT_HOTKEYS.paste1 &&
     settings.hotkeys.paste2 === DEFAULT_HOTKEYS.paste2 &&
     settings.hotkeys.paste3 === DEFAULT_HOTKEYS.paste3 &&
+    settings.hotkeys.positionLeft === DEFAULT_HOTKEYS.positionLeft &&
+    settings.hotkeys.positionTop === DEFAULT_HOTKEYS.positionTop &&
+    settings.hotkeys.positionRight === DEFAULT_HOTKEYS.positionRight &&
     !effectivePaused;
 
   const handleTogglePaused = () => {
@@ -479,6 +538,11 @@ export const ShortcutsModesView: React.FC<ShortcutsModesViewProps> = ({
                 aria-hidden="true"
               >
                 {row.slotBadge}
+              </span>
+            )}
+            {row.dirBadge && (
+              <span className="nook-slot-badge" aria-hidden="true">
+                {row.dirBadge}
               </span>
             )}
             <span className="nook-row-title">{row.title}</span>
@@ -585,6 +649,10 @@ export const ShortcutsModesView: React.FC<ShortcutsModesViewProps> = ({
         <div className="nook-row-divider">Instant Numbered Paste</div>
 
         {PASTE_SHORTCUT_ROWS.map(renderShortcutRow)}
+
+        <div className="nook-row-divider">Notch Dock Position</div>
+
+        {POSITION_SHORTCUT_ROWS.map(renderShortcutRow)}
       </section>
 
       {/* Behaviour Settings Card */}
@@ -621,7 +689,7 @@ export const ShortcutsModesView: React.FC<ShortcutsModesViewProps> = ({
           <div className="nook-row-info">
             <div className="nook-row-title">Expand on hover</div>
             <div className="nook-row-desc">
-              Smoothly open the notch when your cursor rests on the top-edge pill.
+              Smoothly open the notch when your cursor rests on the docked screen-edge pill.
             </div>
           </div>
           <div className="nook-row-control">

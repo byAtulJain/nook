@@ -9,6 +9,7 @@ import type {
   NookSettings,
   NookSettingsPatch,
   NotchMode,
+  NotchPosition,
   NotchRuntimeState,
   OpenWindowInfo,
   TodoTask,
@@ -67,6 +68,7 @@ interface OverviewViewProps {
   tasks: TodoTask[];
   hasNativeApi: boolean;
   onSetMode: (mode: NotchMode) => void;
+  onSetPosition: (position: NotchPosition) => void;
   onSetExpanded: (expanded: boolean) => void;
   onToggleVisibility: () => void;
   onUpdateSettings: (patch: NookSettingsPatch) => void;
@@ -85,6 +87,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   tasks,
   hasNativeApi,
   onSetMode,
+  onSetPosition,
   onSetExpanded,
   onToggleVisibility,
   onUpdateSettings,
@@ -122,7 +125,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <div className="nook-page-header-text">
           <h1 className="nook-page-title">Overview</h1>
           <p className="nook-page-subtitle">
-            Test the live top-edge notch, switch modes, and check the native Windows bridge.
+            Test the live screen-edge notch, switch modes or dock edges, and check the native Windows bridge.
           </p>
         </div>
         <div className="nook-page-header-actions">
@@ -148,6 +151,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         audio={audio}
         tasks={tasks}
         onSetMode={onSetMode}
+        onSetPosition={onSetPosition}
         onSetExpanded={onSetExpanded}
         onToggleVisibility={onToggleVisibility}
       />

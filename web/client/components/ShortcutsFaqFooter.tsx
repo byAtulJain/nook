@@ -17,11 +17,12 @@ interface ShortcutEntry {
 
 const SHORTCUTS: readonly ShortcutEntry[] = [
   { id: 'toggle', keys: ['Ctrl', 'Alt'], action: 'Show or hide notch' },
-  { id: 'clipboard', keys: ['Alt', '1'], action: 'Open Clipboard' },
-  { id: 'workspace', keys: ['Alt', '2'], action: 'Open Workspace' },
-  { id: 'focus', keys: ['Alt', '3'], action: 'Open Focus & Media' },
-  { id: 'tasks', keys: ['Alt', '4'], action: 'Open Tasks' },
-  { id: 'paste', keys: ['Alt', 'Shift', '1–3'], action: 'Paste recent slots' },
+  { id: 'paste', keys: ['Alt', '1–3'], action: 'Paste recent slots' },
+  { id: 'clipboard', keys: ['Ctrl', 'Alt', '1'], action: 'Open Clipboard' },
+  { id: 'workspace', keys: ['Ctrl', 'Alt', '2'], action: 'Open Workspace' },
+  { id: 'focus', keys: ['Ctrl', 'Alt', '3'], action: 'Open Focus & Media' },
+  { id: 'tasks', keys: ['Ctrl', 'Alt', '4'], action: 'Open Tasks' },
+  { id: 'dock', keys: ['Ctrl', 'Alt', '←/↑/→'], action: 'Dock left, top, or right' },
   { id: 'cancel', keys: ['Esc'], action: 'Cancel capture' },
 ];
 

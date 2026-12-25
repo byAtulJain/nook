@@ -138,8 +138,23 @@ namespace NookBridge
                     string paste1 = Protocol.HasKey(hkSource, "paste1") ? Protocol.GetString(hkSource, "paste1", null) : null;
                     string paste2 = Protocol.HasKey(hkSource, "paste2") ? Protocol.GetString(hkSource, "paste2", null) : null;
                     string paste3 = Protocol.HasKey(hkSource, "paste3") ? Protocol.GetString(hkSource, "paste3", null) : null;
+                    string positionLeft = Protocol.HasKey(hkSource, "positionLeft") ? Protocol.GetString(hkSource, "positionLeft", null) : null;
+                    string positionTop = Protocol.HasKey(hkSource, "positionTop") ? Protocol.GetString(hkSource, "positionTop", null) : null;
+                    string positionRight = Protocol.HasKey(hkSource, "positionRight") ? Protocol.GetString(hkSource, "positionRight", null) : null;
                     bool paused = Protocol.GetBool(hkSource, "paused", false);
-                    Dictionary<string, object> summary = _keyboardHook.UpdateConfig(toggleChord, mode1, mode2, mode3, paused, paste1, paste2, paste3, mode4);
+                    Dictionary<string, object> summary = _keyboardHook.UpdateConfig(
+                        toggleChord,
+                        mode1,
+                        mode2,
+                        mode3,
+                        paused,
+                        paste1,
+                        paste2,
+                        paste3,
+                        mode4,
+                        positionLeft,
+                        positionTop,
+                        positionRight);
                     Protocol.WriteResponse(id, cmd, true, summary, null);
                     return;
                 }
@@ -226,6 +241,25 @@ namespace NookBridge
                     data["launched"] = true;
                     data["target"] = target;
                     Protocol.WriteResponse(id, cmd, true, data, null);
+                    return;
+                }
+
+                if (cmd == "check-store-update")
+                {
+                    object reqId = id;
+                    string reqCmd = cmd;
+                    ThreadPool.QueueUserWorkItem(delegate(object state)
+                    {
+                        try
+                        {
+                            Dictionary<string, object> res = StoreUpdateController.CheckForStoreUpdates();
+                            Protocol.WriteResponse(reqId, reqCmd, true, res, null);
+                        }
+                        catch (Exception ex)
+                        {
+                            Protocol.WriteResponse(reqId, reqCmd, false, null, ex.Message);
+                        }
+                    });
                     return;
                 }
 

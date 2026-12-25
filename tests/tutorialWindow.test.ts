@@ -5,6 +5,7 @@ import {
   STEP_0_AUTO_ADVANCE_MS,
   TUTORIAL_ANCHOR_GAP_PX,
   TUTORIAL_POST_SHOW_RESYNC_MS,
+  TUTORIAL_TOTAL_STEPS,
   TutorialWindowController,
   type TutorialElectronAdapter,
   type TutorialNotchAdapter,
@@ -18,6 +19,7 @@ import {
 import { IPC_CHANNELS } from '../src/shared/ipc';
 import type {
   NotchMode,
+  NotchPosition,
   NotchRuntimeState,
   TutorialHighlightTarget,
   TutorialState,
@@ -133,10 +135,12 @@ function createHarness(options?: {
     setExpanded: ReturnType<typeof vi.fn>;
     setPinnedOpen: ReturnType<typeof vi.fn>;
     setMode: ReturnType<typeof vi.fn>;
+    setPosition: ReturnType<typeof vi.fn>;
     setTutorialHighlight: ReturnType<typeof vi.fn>;
     reposition: ReturnType<typeof vi.fn>;
     simulateUserExpand: () => void;
     simulateUserSwitchMode: (mode: NotchMode) => void;
+    simulateUserSetPosition: (position: NotchPosition) => void;
     simulateUserToggleVisibility: (visible: boolean) => void;
   } = {
     getRuntimeState: () => ({
@@ -176,6 +180,11 @@ function createHarness(options?: {
       emitRuntimeToTutorial();
       return notchWindow.getRuntimeState();
     }),
+    setPosition: vi.fn((position: NotchPosition) => {
+      runtime.position = position;
+      emitRuntimeToTutorial();
+      return notchWindow.getRuntimeState();
+    }),
     setTutorialHighlight: vi.fn((target: TutorialHighlightTarget) => {
       runtime.tutorialHighlight = target;
       emitRuntimeToTutorial();
@@ -191,6 +200,11 @@ function createHarness(options?: {
       runtime.visible = true;
       runtime.expanded = true;
       runtime.activeMode = mode;
+      emitRuntimeToTutorial();
+    },
+    simulateUserSetPosition: (position: NotchPosition) => {
+      runtime.visible = true;
+      runtime.position = position;
       emitRuntimeToTutorial();
     },
     simulateUserToggleVisibility: (visible: boolean) => {
@@ -252,7 +266,7 @@ function createHarness(options?: {
   };
 }
 
-describe('TutorialWindowController', () => {
+describe('TutorialWindowController (4-Step Redesign)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -261,14 +275,16 @@ describe('TutorialWindowController', () => {
     vi.useRealTimers();
   });
 
-  it('creates a Windows 11 hardened non-focus-stealing transparent overlay centered beneath the Notch', () => {
+  it('creates a Windows 11 hardened non-focus-stealing transparent overlay (468x278) centered beneath the Notch', () => {
     const h = createHarness();
     const state = h.controller.start();
 
+    expect(TUTORIAL_TOTAL_STEPS).toBe(4);
+    expect(TUTORIAL_WINDOW_DIMENSIONS).toEqual({ width: 468, height: 278 });
     expect(state).toEqual({
       active: true,
       step: 0,
-      totalSteps: 6,
+      totalSteps: 4,
       stepCompleted: false,
       stepFeedback: null,
       highlight: 'compact',
@@ -294,9 +310,9 @@ describe('TutorialWindowController', () => {
     expect(win.options.maximizable).toBe(false);
     expect(win.options.fullscreenable).toBe(false);
     expect(win.options.backgroundColor).toBe('#00000000');
-    expect(win.options.width).toBe(TUTORIAL_WINDOW_DIMENSIONS.width);
-    expect(win.options.height).toBe(TUTORIAL_WINDOW_DIMENSIONS.height);
-    expect(win.options.x).toBe(Math.round((1920 - TUTORIAL_WINDOW_DIMENSIONS.width) / 2));
+    expect(win.options.width).toBe(468);
+    expect(win.options.height).toBe(278);
+    expect(win.options.x).toBe(Math.round((1920 - 468) / 2));
     expect(win.options.y).toBe(NOTCH_DIMENSIONS.collapsedHeight + TUTORIAL_ANCHOR_GAP_PX);
     expect(win.setVisibleOnAllWorkspaces).not.toHaveBeenCalled();
     expect(win.setMenuBarVisibility).toHaveBeenCalledWith(false);
@@ -317,7 +333,7 @@ describe('TutorialWindowController', () => {
     expect(win.webContents.send).toHaveBeenCalledWith(IPC_CHANNELS.EVENT_TUTORIAL_CHANGED, {
       active: true,
       step: 0,
-      totalSteps: 6,
+      totalSteps: 4,
       stepCompleted: false,
       stepFeedback: null,
       highlight: 'compact',
@@ -325,13 +341,13 @@ describe('TutorialWindowController', () => {
     });
   });
 
-  it('transitions cleanly across all 6 steps with exact highlights, pointer offsets, and dynamic vertical anchors', () => {
+  it('transitions cleanly across all 4 steps with exact highlights, pointer offsets, and dynamic vertical anchors', () => {
     const h = createHarness();
     h.controller.start();
     const win = h.createdWindows[0];
     win.emit('ready-to-show');
 
-    // Step 0: compact Notch, y = 42
+    // Step 0: compact Notch, y = 42, pointerOffsetX = 0
     expect(h.runtime.visible).toBe(true);
     expect(h.runtime.expanded).toBe(false);
     expect(h.runtime.tutorialHighlight).toBe('compact');
@@ -342,7 +358,7 @@ describe('TutorialWindowController', () => {
     expect(step1).toEqual({
       active: true,
       step: 1,
-      totalSteps: 6,
+      totalSteps: 4,
       stepCompleted: false,
       stepFeedback: null,
       highlight: 'mode-1',
@@ -354,37 +370,36 @@ describe('TutorialWindowController', () => {
     expect(h.runtime.tutorialHighlight).toBe('mode-1');
     expect(win.getBounds().y).toBe(296);
 
-    // Step 2: Mode 2 highlight, pointerOffsetX = -88
+    // Step 2: Four Modes highlight ('mode-2'), pointerOffsetX = -36
     const step2 = h.controller.next();
-    expect(step2.step).toBe(2);
-    expect(step2.highlight).toBe('mode-2');
-    expect(step2.pointerOffsetX).toBe(-88);
+    expect(step2).toEqual({
+      active: true,
+      step: 2,
+      totalSteps: 4,
+      stepCompleted: false,
+      stepFeedback: null,
+      highlight: 'mode-2',
+      pointerOffsetX: -36,
+    });
     expect(h.runtime.tutorialHighlight).toBe('mode-2');
     expect(win.getBounds().y).toBe(296);
 
-    // Step 3: Mode 3 highlight, pointerOffsetX = -36
+    // Step 3: Controls / Move or Hide highlight ('controls'), pointerOffsetX = 168
     const step3 = h.controller.next();
-    expect(step3.step).toBe(3);
-    expect(step3.highlight).toBe('mode-3');
-    expect(step3.pointerOffsetX).toBe(-36);
-    expect(h.runtime.tutorialHighlight).toBe('mode-3');
-
-    // Step 4: Mode 4 highlight, pointerOffsetX = 28
-    const step4 = h.controller.next();
-    expect(step4.step).toBe(4);
-    expect(step4.highlight).toBe('mode-4');
-    expect(step4.pointerOffsetX).toBe(28);
-    expect(h.runtime.tutorialHighlight).toBe('mode-4');
-
-    // Step 5: Controls highlight, pointerOffsetX = 205
-    const step5 = h.controller.next();
-    expect(step5.step).toBe(5);
-    expect(step5.highlight).toBe('controls');
-    expect(step5.pointerOffsetX).toBe(205);
+    expect(step3).toEqual({
+      active: true,
+      step: 3,
+      totalSteps: 4,
+      stepCompleted: false,
+      stepFeedback: null,
+      highlight: 'controls',
+      pointerOffsetX: 168,
+    });
     expect(h.runtime.tutorialHighlight).toBe('controls');
+    expect(win.getBounds().y).toBe(296);
 
     // Prev walks backward cleanly
-    expect(h.controller.prev().step).toBe(4);
+    expect(h.controller.prev().step).toBe(2);
     const backTo0 = h.controller.goToStep(0);
     expect(backTo0.step).toBe(0);
     expect(backTo0.highlight).toBe('compact');
@@ -394,7 +409,7 @@ describe('TutorialWindowController', () => {
     expect(win.getBounds().y).toBe(42);
   });
 
-  it('detects Step 0 Notch expansion, slides underneath without overlapping, and auto-advances after 900ms', () => {
+  it('detects Step 0 Notch expansion, celebrates "Opened!", slides underneath without overlapping, and auto-advances after 900ms', () => {
     const h = createHarness();
     h.controller.start();
     const win = h.createdWindows[0];
@@ -408,9 +423,9 @@ describe('TutorialWindowController', () => {
     expect(h.controller.getState()).toEqual({
       active: true,
       step: 0,
-      totalSteps: 6,
+      totalSteps: 4,
       stepCompleted: true,
-      stepFeedback: 'Nice! You opened Nook.',
+      stepFeedback: 'Opened!',
       highlight: 'compact',
       pointerOffsetX: 0,
     });
@@ -427,7 +442,7 @@ describe('TutorialWindowController', () => {
     expect(h.controller.getState()).toEqual({
       active: true,
       step: 1,
-      totalSteps: 6,
+      totalSteps: 4,
       stepCompleted: false,
       stepFeedback: null,
       highlight: 'mode-1',
@@ -461,57 +476,94 @@ describe('TutorialWindowController', () => {
     expect(h.controller.getState().active).toBe(false);
   });
 
-  it('detects live clipboard copy (Step 1), mode switches (Steps 2-4), focus start (Step 3), and task add (Step 4)', () => {
+  it('detects Step 1 clipboard capture and Step 2 mode switches (Modes 2/3/4) plus focus & task hooks', () => {
     const h = createHarness();
     h.controller.start();
     const win = h.createdWindows[0];
     win.emit('ready-to-show');
 
-    // Step 1: clipboard copy detection
+    // Step 1: clipboard capture detection
     h.controller.goToStep(1);
     h.controller.notifyTaskAdded(); // wrong step -> ignored
+    h.controller.notifyFocusStarted(); // wrong step -> ignored
     expect(h.controller.getState().stepCompleted).toBe(false);
 
     h.controller.notifyClipboardAdded();
     expect(h.controller.getState().step).toBe(1);
     expect(h.controller.getState().stepCompleted).toBe(true);
-    expect(h.controller.getState().stepFeedback).toBe('Captured into Slot #1!');
+    expect(h.controller.getState().stepFeedback).toBe('Captured in Slot #1!');
 
-    // Step 2: switching Notch to Mode 2
+    // Step 2: switching Notch to Modes 2, 3, or 4
     h.controller.next();
-    expect(h.controller.getState().stepCompleted).toBe(false);
-    h.notchWindow.simulateUserSwitchMode(2);
     expect(h.controller.getState().step).toBe(2);
+    expect(h.controller.getState().stepCompleted).toBe(false);
+
+    h.notchWindow.simulateUserSwitchMode(2);
     expect(h.controller.getState().stepCompleted).toBe(true);
     expect(h.controller.getState().stepFeedback).toBe('Workspace active!');
 
-    // Step 3: switching Notch to Mode 3 OR starting Focus timer
-    h.controller.next();
-    expect(h.controller.getState().stepCompleted).toBe(false);
-    h.controller.notifyFocusStarted();
-    expect(h.controller.getState().step).toBe(3);
+    h.notchWindow.simulateUserSwitchMode(3);
     expect(h.controller.getState().stepCompleted).toBe(true);
     expect(h.controller.getState().stepFeedback).toBe('Focus & Media ready!');
 
-    // Step 4: switching to Mode 4 and adding a task without stealing focus
-    h.controller.next();
-    expect(h.controller.getState().stepCompleted).toBe(false);
     h.notchWindow.simulateUserSwitchMode(4);
     expect(h.controller.getState().stepCompleted).toBe(true);
+    expect(h.controller.getState().stepFeedback).toBe('Tasks ready!');
+
+    // Step 2 also detects focus start & task add hooks directly without stealing focus
+    h.controller.goToStep(2);
+    expect(h.controller.getState().stepCompleted).toBe(false);
+    h.controller.notifyFocusStarted();
+    expect(h.controller.getState().stepCompleted).toBe(true);
+    expect(h.controller.getState().stepFeedback).toBe('Focus & Media ready!');
 
     h.controller.notifyTaskAdded();
-    expect(h.controller.getState().step).toBe(4);
     expect(h.controller.getState().stepCompleted).toBe(true);
     expect(h.controller.getState().stepFeedback).toBe('Task added to your Notch!');
     expect(win.focus).not.toHaveBeenCalled();
+  });
 
-    // Step 5: Ctrl+Alt hide & show detection
-    h.controller.next();
-    expect(h.controller.getState().step).toBe(5);
+  it('detects Step 3 edge docking (Left/Right) and Ctrl+Alt hide/show while keeping card calm and preserving user-chosen edge on finish', () => {
+    const h = createHarness();
+    h.controller.start();
+    const win = h.createdWindows[0];
+    win.emit('ready-to-show');
+
+    h.controller.goToStep(3);
+    const boundsBeforeMove = win.getBounds();
+    expect(h.controller.getState().stepCompleted).toBe(false);
+
+    // Docking to Left edge marks Step 3 completed and keeps card calmly centered
+    h.notchWindow.simulateUserSetPosition('left');
+    expect(h.controller.getState().stepCompleted).toBe(true);
+    expect(h.controller.getState().stepFeedback).toBe("Docked to Left edge! You're all set.");
+    expect(win.getBounds()).toEqual(boundsBeforeMove);
+
+    // Docking to Right edge updates feedback calmly
+    h.notchWindow.simulateUserSetPosition('right');
+    expect(h.controller.getState().stepCompleted).toBe(true);
+    expect(h.controller.getState().stepFeedback).toBe("Docked to Right edge! You're all set.");
+    expect(win.getBounds()).toEqual(boundsBeforeMove);
+
+    // Ctrl+Alt hide & show detection also works cleanly on Step 3
     h.notchWindow.simulateUserToggleVisibility(false);
     expect(h.controller.getState().stepCompleted).toBe(true);
+    expect(h.controller.getState().stepFeedback).toBe(
+      'Notch hidden — press Ctrl+Alt to show it!',
+    );
+
     h.notchWindow.simulateUserToggleVisibility(true);
     expect(h.controller.getState().stepCompleted).toBe(true);
+    expect(h.controller.getState().stepFeedback).toBe("Back in action! You're all set.");
+
+    // Clicking Done (finish) preserves user's chosen 'right' edge instead of forcing 'top'
+    h.notchWindow.setPosition.mockClear();
+    const finished = h.controller.finish();
+    expect(finished.active).toBe(false);
+    expect(h.runtime.position).toBe('right');
+    expect(h.notchWindow.setPosition).not.toHaveBeenCalled();
+    expect(h.onCompleteOnboarding).toHaveBeenCalledTimes(1);
+    expect(h.notchWindow.reposition).toHaveBeenCalledWith(true);
   });
 
   it('tears down cleanly on finish() and skip(), persists onboardingCompleted, clears highlight, and supports replay', () => {
@@ -520,14 +572,15 @@ describe('TutorialWindowController', () => {
     const firstWin = h.createdWindows[0];
     firstWin.emit('ready-to-show');
 
-    h.controller.goToStep(5);
+    h.controller.goToStep(3);
     expect(h.runtime.tutorialHighlight).toBe('controls');
     expect(h.runtime.pinnedOpen).toBe(true);
 
-    // Calling next() on Step 5 finishes the tutorial cleanly
+    // Calling next() on Step 3 finishes the tutorial cleanly
     const finished = h.controller.next();
     expect(finished.active).toBe(false);
     expect(finished.highlight).toBeNull();
+    expect(finished.totalSteps).toBe(4);
     expect(h.onCompleteOnboarding).toHaveBeenCalledTimes(1);
     expect(h.runtime.tutorialHighlight).toBeNull();
     expect(h.runtime.pinnedOpen).toBe(false);
@@ -539,6 +592,7 @@ describe('TutorialWindowController', () => {
     const replayed = h.controller.start();
     expect(replayed.active).toBe(true);
     expect(replayed.step).toBe(0);
+    expect(replayed.totalSteps).toBe(4);
     expect(replayed.highlight).toBe('compact');
     expect(h.onBeforeStart).toHaveBeenCalledTimes(2);
     expect(h.createdWindows).toHaveLength(2);
@@ -577,5 +631,18 @@ describe('TutorialWindowController', () => {
     expect(win.isDestroyed()).toBe(true);
     expect(h.runtime.tutorialHighlight).toBeNull();
     expect(h.onCompleteOnboarding).not.toHaveBeenCalled();
+  });
+
+  it('switches Notch back to top edge before starting tutorial when docked left or right', () => {
+    const h = createHarness({ initialRuntime: { position: 'left' } });
+    expect(h.runtime.position).toBe('left');
+
+    const state = h.controller.start();
+    expect(state.active).toBe(true);
+    expect(state.step).toBe(0);
+    expect(h.notchWindow.setPosition).toHaveBeenCalledWith('top', { showToast: false });
+    expect(h.runtime.position).toBe('top');
+
+    h.controller.dispose();
   });
 });

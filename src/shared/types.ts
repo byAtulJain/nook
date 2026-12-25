@@ -4,6 +4,10 @@
 
 export type NotchMode = 1 | 2 | 3 | 4;
 
+export type NotchPosition = 'top' | 'left' | 'right';
+
+export type OverlayFlatEdge = 'top' | 'left' | 'right' | 'none';
+
 export type NotchExpandSource = 'mouse' | 'touch' | 'click' | 'hotkey' | 'programmatic';
 
 export interface NotchExpandOptions {
@@ -192,6 +196,9 @@ export interface HotkeyConfig {
   paste1: string;
   paste2: string;
   paste3: string;
+  positionLeft: string;
+  positionTop: string;
+  positionRight: string;
   paused: boolean;
 }
 
@@ -203,10 +210,14 @@ export type HotkeyAction =
   | 'mode-4'
   | 'paste-1'
   | 'paste-2'
-  | 'paste-3';
+  | 'paste-3'
+  | 'position-left'
+  | 'position-top'
+  | 'position-right';
 
 export interface NookSettings {
   theme: ThemeMode;
+  position: NotchPosition;
   displayId: number | null;
   launchAtStartup: boolean;
   captureDir: string;
@@ -217,6 +228,7 @@ export interface NookSettings {
   focusMinutes: number;
   breakMinutes: number;
   onboardingCompleted: boolean;
+  hotkeyDefaultsVersion?: number;
   hotkeys: HotkeyConfig;
   pinnedApps: PinnedApp[];
 }
@@ -238,7 +250,7 @@ export interface NotchToast {
   tone: ToastTone;
 }
 
-export type TutorialStepId = 0 | 1 | 2 | 3 | 4 | 5;
+export type TutorialStepId = 0 | 1 | 2 | 3;
 
 export type TutorialHighlightTarget =
   | 'compact'
@@ -259,12 +271,46 @@ export interface TutorialState {
   pointerOffsetX: number;
 }
 
+// ---------------------------------------------------------------------------
+// Microsoft Store Updates
+// ---------------------------------------------------------------------------
+
+export type UpdateCheckStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'up-to-date'
+  | 'unpackaged'
+  | 'error';
+
+export interface StoreUpdateCheckResult {
+  packaged: boolean;
+  updateAvailable: boolean;
+  mandatory: boolean;
+  updateCount: number;
+  packageVersion?: string;
+  error?: string;
+}
+
+export interface UpdateState {
+  status: UpdateCheckStatus;
+  currentVersion: string;
+  packaged: boolean;
+  mandatory: boolean;
+  updateCount: number;
+  lastCheckedAt: string | null;
+  dismissed: boolean;
+  storeUrl: string;
+  error?: string;
+}
+
 export interface NotchRuntimeState {
   visible: boolean;
   expanded: boolean;
   pinnedOpen: boolean;
   compactWide: boolean;
   activeMode: NotchMode;
+  position: NotchPosition;
   bridgeStatus: BridgeStatus;
   toast: NotchToast | null;
   tutorialHighlight: TutorialHighlightTarget;
@@ -281,6 +327,7 @@ export interface NookStateSnapshot {
   tasks: TodoTask[];
   displays: DisplayInfo[];
   tutorial: TutorialState;
+  update?: UpdateState;
 }
 
 // ---------------------------------------------------------------------------
@@ -294,6 +341,7 @@ export interface OverlayRegionRect {
   height: number;
   radius?: number;
   topFlat?: boolean;
+  flatEdge?: OverlayFlatEdge;
 }
 
 export interface OverlayWindowConfigResult {
@@ -317,6 +365,7 @@ export interface OverlayHitRectResult {
     width: number;
     height: number;
     radius?: number;
+    flatEdge?: OverlayFlatEdge;
   };
 }
 
@@ -360,6 +409,7 @@ export type BridgeCommandName =
   | 'set-overlay-hit-rect'
   | 'set-watch-outside-rect'
   | 'set-overlay-input-focus'
+  | 'check-store-update'
   | 'shutdown';
 
 export interface BridgePingCommand {
@@ -378,6 +428,9 @@ export interface BridgeSetHotkeysCommand {
   paste1?: string;
   paste2?: string;
   paste3?: string;
+  positionLeft?: string;
+  positionTop?: string;
+  positionRight?: string;
   paused: boolean;
 }
 
@@ -464,6 +517,7 @@ export interface BridgeConfigureOverlayWindowCommand {
   width?: number;
   height?: number;
   coordinateSpace?: 'dip' | 'physical';
+  flatEdge?: OverlayFlatEdge;
   region?: OverlayRegionRect | null;
   clearRegion?: boolean;
 }
@@ -478,6 +532,7 @@ export interface BridgeSetOverlayHitRectCommand {
   height?: number;
   radius?: number;
   topFlat?: boolean;
+  flatEdge?: OverlayFlatEdge;
   region?: OverlayRegionRect | null;
   clearRegion?: boolean;
 }
@@ -501,6 +556,11 @@ export interface BridgeSetOverlayInputFocusCommand {
   hwnd: string;
   focused: boolean;
   restoreExternal?: boolean;
+}
+
+export interface BridgeCheckStoreUpdateCommand {
+  id?: string;
+  cmd: 'check-store-update';
 }
 
 export interface BridgeShutdownCommand {
@@ -527,6 +587,7 @@ export type BridgeCommand =
   | BridgeSetOverlayHitRectCommand
   | BridgeSetWatchOutsideRectCommand
   | BridgeSetOverlayInputFocusCommand
+  | BridgeCheckStoreUpdateCommand
   | BridgeShutdownCommand;
 
 export interface BridgeResponse<T = Record<string, unknown>> {

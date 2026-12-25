@@ -13,10 +13,11 @@ import {
   Settings,
   Terminal,
 } from 'lucide-react';
-import type { OpenWindowInfo, PinnedApp } from '@shared/types';
+import type { NotchPosition, OpenWindowInfo, PinnedApp } from '@shared/types';
 import { getMonogram } from './utils';
 
 export interface ModeWorkspaceProps {
+  position?: NotchPosition;
   openWindows: OpenWindowInfo[];
   pinnedApps: PinnedApp[];
   onRegionSnip: () => void;
@@ -48,6 +49,7 @@ function renderPinnedFallbackIcon(target: string) {
 }
 
 export const ModeWorkspace: React.FC<ModeWorkspaceProps> = ({
+  position = 'top',
   openWindows,
   pinnedApps,
   onRegionSnip,
@@ -60,13 +62,18 @@ export const ModeWorkspace: React.FC<ModeWorkspaceProps> = ({
   onRefreshWindows,
   onManagePinned,
 }) => {
+  const isSide = position === 'left' || position === 'right';
+
   return (
-    <section className="mode-workspace" aria-label="Workspace and Capture">
-      {/* Top 5-Action Strip */}
-      <div className="workspace-action-grid">
+    <section
+      className={`mode-workspace${isSide ? ' is-side' : ''}`}
+      aria-label="Workspace and Capture"
+    >
+      {/* Top 5-Action Strip (1×5 on Top, 3+2 grid on Side) */}
+      <div className={`workspace-action-grid${isSide ? ' is-side' : ''}`}>
         <button
           type="button"
-          className="workspace-action-btn is-primary-capture"
+          className="workspace-action-btn is-primary-capture is-row-1"
           onClick={onRegionSnip}
           title="Capture selected region to PNG & clipboard"
         >
@@ -78,7 +85,7 @@ export const ModeWorkspace: React.FC<ModeWorkspaceProps> = ({
 
         <button
           type="button"
-          className="workspace-action-btn"
+          className="workspace-action-btn is-row-1"
           onClick={onCaptureFullscreen}
           title="Capture full screen to PNG & clipboard"
         >
@@ -90,44 +97,44 @@ export const ModeWorkspace: React.FC<ModeWorkspaceProps> = ({
 
         <button
           type="button"
-          className="workspace-action-btn"
+          className="workspace-action-btn is-row-1"
           onClick={onColorPicker}
           title="Pick pixel HEX color from screen"
         >
           <span className="workspace-action-icon">
             <Pipette size={16} strokeWidth={1.9} />
           </span>
-          <span className="workspace-action-label">Pick Color</span>
+          <span className="workspace-action-label">{isSide ? 'Color' : 'Pick Color'}</span>
         </button>
 
         <button
           type="button"
-          className="workspace-action-btn"
+          className="workspace-action-btn is-row-2"
           onClick={onOpenQuickFolder}
           title="Open Nook Captures / Quick Folder"
         >
           <span className="workspace-action-icon">
-            <FolderOpen size={16} strokeWidth={1.9} />
+            <FolderOpen size={15} strokeWidth={1.9} />
           </span>
           <span className="workspace-action-label">Folder</span>
         </button>
 
         <button
           type="button"
-          className="workspace-action-btn is-danger"
+          className="workspace-action-btn is-danger is-row-2"
           onClick={onLockScreen}
           title="Lock Windows workstation"
         >
           <span className="workspace-action-icon">
-            <Lock size={16} strokeWidth={1.9} />
+            <Lock size={15} strokeWidth={1.9} />
           </span>
           <span className="workspace-action-label">Lock</span>
         </button>
       </div>
 
       {/* Bottom Two-Zone Strip */}
-      <div className="workspace-zones">
-        <div className="workspace-zone">
+      <div className={`workspace-zones${isSide ? ' is-side' : ''}`}>
+        <div className={`workspace-zone${isSide ? ' is-side-windows' : ''}`}>
           <div className="section-bar">
             <span className="section-label">
               Open Apps
@@ -144,7 +151,10 @@ export const ModeWorkspace: React.FC<ModeWorkspaceProps> = ({
             </button>
           </div>
 
-          <div className="pill-strip" onWheel={handleHorizontalWheel}>
+          <div
+            className={isSide ? 'workspace-side-list' : 'pill-strip'}
+            onWheel={isSide ? undefined : handleHorizontalWheel}
+          >
             {openWindows.length === 0 ? (
               <div className="strip-empty">No active desktop windows detected</div>
             ) : (
@@ -152,7 +162,7 @@ export const ModeWorkspace: React.FC<ModeWorkspaceProps> = ({
                 <button
                   key={win.hwnd}
                   type="button"
-                  className="app-pill"
+                  className={`app-pill${isSide ? ' is-side-row' : ''}`}
                   onClick={() => onFocusWindow(win.hwnd)}
                   title={`${win.title}${win.processName ? ` (${win.processName})` : ''}`}
                 >
@@ -175,7 +185,7 @@ export const ModeWorkspace: React.FC<ModeWorkspaceProps> = ({
           </div>
         </div>
 
-        <div className="workspace-zone">
+        <div className={`workspace-zone${isSide ? ' is-side-pinned' : ''}`}>
           <div className="section-bar">
             <span className="section-label">
               Pinned
@@ -192,7 +202,10 @@ export const ModeWorkspace: React.FC<ModeWorkspaceProps> = ({
             </button>
           </div>
 
-          <div className="pill-strip" onWheel={handleHorizontalWheel}>
+          <div
+            className={isSide ? 'workspace-side-pinned-grid' : 'pill-strip'}
+            onWheel={isSide ? undefined : handleHorizontalWheel}
+          >
             {pinnedApps.length === 0 ? (
               <div className="strip-empty">Pin favorite apps in Dashboard</div>
             ) : (
@@ -200,7 +213,7 @@ export const ModeWorkspace: React.FC<ModeWorkspaceProps> = ({
                 <button
                   key={app.id}
                   type="button"
-                  className="app-pill"
+                  className={`app-pill${isSide ? ' is-side-tile' : ''}`}
                   onClick={() => onLaunchApp(app.target)}
                   title={`Launch ${app.name} (${app.target})`}
                 >

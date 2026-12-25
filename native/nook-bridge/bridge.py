@@ -70,6 +70,7 @@ MI_WP_SIGNATURE_MASK = 0xFFFFFF00
 
 VK_CONTROL = 0x11
 VK_V = 0x56
+VK_MENU_MASK = 0xE8
 VK_LSHIFT = 0xA0
 VK_RSHIFT = 0xA1
 VK_LCONTROL = 0xA2
@@ -123,7 +124,7 @@ SWP_NOZORDER = 0x0004
 SWP_NOACTIVATE = 0x0010
 SWP_FRAMECHANGED = 0x0020
 
-RGN_AND = 1
+RGN_OR = 2
 
 DWMWA_CLOAKED = 14
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
@@ -394,6 +395,14 @@ kernel32.GlobalSize.argtypes = [HGLOBAL]
 kernel32.GlobalSize.restype = ctypes.c_size_t
 kernel32.GlobalFree.argtypes = [HGLOBAL]
 kernel32.GlobalFree.restype = HGLOBAL
+try:
+    kernel32.GetCurrentPackageFullName.argtypes = [
+        ctypes.POINTER(wintypes.UINT),
+        wintypes.LPWSTR,
+    ]
+    kernel32.GetCurrentPackageFullName.restype = ctypes.c_long
+except AttributeError:
+    pass
 
 # user32
 try:
@@ -1358,6 +1367,8 @@ class KeyboardHook:
         self._chord_active = False
         self._chord_polluted = False
         self._chord_start_ms = 0.0
+        self._alt_combo_fired = False
+        self._alt_menu_mask_count = 0
         self._suppress_injected_until = 0.0
 
         # Modifiers synthetically released by _perform_auto_paste (vk -> expiry_ms)
@@ -1368,14 +1379,17 @@ class KeyboardHook:
         self._cfg = None
         self.update_config(
             "Ctrl+Alt",
+            "Ctrl+Alt+1",
+            "Ctrl+Alt+2",
+            "Ctrl+Alt+3",
+            False,
             "Alt+1",
             "Alt+2",
             "Alt+3",
-            False,
-            "Alt+Shift+1",
-            "Alt+Shift+2",
-            "Alt+Shift+3",
-            "Alt+4",
+            "Ctrl+Alt+4",
+            "Ctrl+Alt+Left",
+            "Ctrl+Alt+Up",
+            "Ctrl+Alt+Right",
         )
 
     @property
@@ -1461,16 +1475,34 @@ class KeyboardHook:
         paste2: str | None = None,
         paste3: str | None = None,
         mode4: str | None = None,
+        position_left: str | None = None,
+        position_top: str | None = None,
+        position_right: str | None = None,
     ) -> dict:
         cur = self._cfg
         eff_toggle = toggle_chord if toggle_chord is not None else (cur["toggle"].raw if cur else "Ctrl+Alt")
-        eff_m1 = mode1 if mode1 is not None else (cur["mode1"].raw if cur else "Alt+1")
-        eff_m2 = mode2 if mode2 is not None else (cur["mode2"].raw if cur else "Alt+2")
-        eff_m3 = mode3 if mode3 is not None else (cur["mode3"].raw if cur else "Alt+3")
-        eff_m4 = mode4 if mode4 is not None else (cur["mode4"].raw if cur else "Alt+4")
-        eff_p1 = paste1 if paste1 is not None else (cur["paste1"].raw if cur else "Alt+Shift+1")
-        eff_p2 = paste2 if paste2 is not None else (cur["paste2"].raw if cur else "Alt+Shift+2")
-        eff_p3 = paste3 if paste3 is not None else (cur["paste3"].raw if cur else "Alt+Shift+3")
+        eff_m1 = mode1 if mode1 is not None else (cur["mode1"].raw if cur else "Ctrl+Alt+1")
+        eff_m2 = mode2 if mode2 is not None else (cur["mode2"].raw if cur else "Ctrl+Alt+2")
+        eff_m3 = mode3 if mode3 is not None else (cur["mode3"].raw if cur else "Ctrl+Alt+3")
+        eff_m4 = mode4 if mode4 is not None else (cur["mode4"].raw if cur else "Ctrl+Alt+4")
+        eff_p1 = paste1 if paste1 is not None else (cur["paste1"].raw if cur else "Alt+1")
+        eff_p2 = paste2 if paste2 is not None else (cur["paste2"].raw if cur else "Alt+2")
+        eff_p3 = paste3 if paste3 is not None else (cur["paste3"].raw if cur else "Alt+3")
+        eff_pos_left = (
+            position_left
+            if position_left is not None
+            else (cur["positionLeft"].raw if cur else "Ctrl+Alt+Left")
+        )
+        eff_pos_top = (
+            position_top
+            if position_top is not None
+            else (cur["positionTop"].raw if cur else "Ctrl+Alt+Up")
+        )
+        eff_pos_right = (
+            position_right
+            if position_right is not None
+            else (cur["positionRight"].raw if cur else "Ctrl+Alt+Right")
+        )
 
         nxt = {
             "toggle": HotkeySpec.parse(eff_toggle),
@@ -1481,6 +1513,9 @@ class KeyboardHook:
             "paste1": HotkeySpec.parse(eff_p1),
             "paste2": HotkeySpec.parse(eff_p2),
             "paste3": HotkeySpec.parse(eff_p3),
+            "positionLeft": HotkeySpec.parse(eff_pos_left),
+            "positionTop": HotkeySpec.parse(eff_pos_top),
+            "positionRight": HotkeySpec.parse(eff_pos_right),
             "paused": bool(paused),
         }
         self._cfg = nxt
@@ -1493,6 +1528,9 @@ class KeyboardHook:
             "paste1": nxt["paste1"].raw if nxt["paste1"].is_valid else "",
             "paste2": nxt["paste2"].raw if nxt["paste2"].is_valid else "",
             "paste3": nxt["paste3"].raw if nxt["paste3"].is_valid else "",
+            "positionLeft": nxt["positionLeft"].raw if nxt["positionLeft"].is_valid else "",
+            "positionTop": nxt["positionTop"].raw if nxt["positionTop"].is_valid else "",
+            "positionRight": nxt["positionRight"].raw if nxt["positionRight"].is_valid else "",
             "paused": nxt["paused"],
         }
 
@@ -1541,6 +1579,7 @@ class KeyboardHook:
                 self._key_down[vk] = True
             self._chord_active = False
             self._chord_polluted = False
+            self._alt_combo_fired = False
             return False
 
         cur_mods = self._current_mods()
@@ -1563,6 +1602,10 @@ class KeyboardHook:
                     self._refresh_synthetically_released()
                     self._chord_polluted = True
                     self._chord_active = False
+                    if (cur_mods & MOD_ALT) != 0:
+                        self._alt_combo_fired = True
+                        if self._is_alt_async_down():
+                            self._send_alt_menu_mask()
                     self._suppressed[vk] = True
                     self._emit_queue.put(matched)
                     return True
@@ -1585,6 +1628,11 @@ class KeyboardHook:
             self._key_down[vk] = False
             was_suppressed = self._suppressed[vk]
             self._suppressed[vk] = False
+            if vk in (VK_LMENU, VK_RMENU) and self._alt_combo_fired:
+                if self._is_alt_async_down():
+                    self._send_alt_menu_mask()
+                if not self._l_alt and not self._r_alt:
+                    self._alt_combo_fired = False
             if toggle_spec.is_valid and toggle_spec.is_modifier_only:
                 req = toggle_spec.modifiers
                 if (cur_mods & req) == 0:
@@ -1618,6 +1666,12 @@ class KeyboardHook:
             return "paste-2"
         if self._matches_spec(cfg["paste3"], cur_mods, vk):
             return "paste-3"
+        if self._matches_spec(cfg["positionLeft"], cur_mods, vk):
+            return "position-left"
+        if self._matches_spec(cfg["positionTop"], cur_mods, vk):
+            return "position-top"
+        if self._matches_spec(cfg["positionRight"], cur_mods, vk):
+            return "position-right"
         if self._matches_spec(cfg["toggle"], cur_mods, vk):
             return "toggle-notch"
         return None
@@ -1682,6 +1736,23 @@ class KeyboardHook:
         if self._l_win or self._r_win:
             m |= MOD_WIN
         return m
+
+    @staticmethod
+    def _is_alt_async_down() -> bool:
+        return (
+            (user32.GetAsyncKeyState(VK_LMENU) & 0x8000) != 0
+            or (user32.GetAsyncKeyState(VK_RMENU) & 0x8000) != 0
+        )
+
+    def _send_alt_menu_mask(self) -> None:
+        self._alt_menu_mask_count += 1
+        if not self._hook_handle:
+            return
+        inputs = (INPUT * 2)(
+            _make_key_input(VK_MENU_MASK, False),
+            _make_key_input(VK_MENU_MASK, True),
+        )
+        user32.SendInput(2, inputs, ctypes.sizeof(INPUT))
 
     def dispose(self) -> None:
         if self._hook_handle:
@@ -1860,8 +1931,8 @@ class WindowManager:
         self._icon_cache: dict[str, str] = {}
         self._overlay_lock = threading.Lock()
         self._overlay_hwnd = 0
-        # Last applied physical region relative to overlay HWND: (rx, ry, rw, rh, rad)
-        self._overlay_phys_region: tuple[int, int, int, int, int] | None = None
+        # Last applied physical region relative to overlay HWND: (rx, ry, rw, rh, rad, flat_edge)
+        self._overlay_phys_region: tuple[int, int, int, int, int, str] | None = None
 
     @staticmethod
     def enable_per_monitor_dpi_awareness() -> None:
@@ -2268,24 +2339,73 @@ class WindowManager:
         return 96
 
     @staticmethod
-    def _build_region(rx: int, ry: int, rw: int, rh: int, rad: int, top_flat: bool):
+    def _normalize_flat_edge(raw: str | None) -> str | None:
+        if raw is None:
+            return None
+        s = str(raw).strip().lower()
+        if s in ("top", "left", "right", "none"):
+            return s
+        return None
+
+    @classmethod
+    def _resolve_flat_edge(cls, region: dict | None, outer_msg: dict | None, ry: int) -> str:
+        raw_flat_edge = None
+        if region is not None and Protocol.has_key(region, "flatEdge"):
+            raw_flat_edge = Protocol.get_str(region, "flatEdge", None)
+        elif outer_msg is not None and Protocol.has_key(outer_msg, "flatEdge"):
+            raw_flat_edge = Protocol.get_str(outer_msg, "flatEdge", None)
+
+        normalized = cls._normalize_flat_edge(raw_flat_edge)
+        if normalized is not None:
+            return normalized
+
+        default_top_flat = ry == 0
+        if region is not None and Protocol.has_key(region, "topFlat"):
+            top_flat = Protocol.get_bool(region, "topFlat", default_top_flat)
+        elif outer_msg is not None and Protocol.has_key(outer_msg, "topFlat"):
+            top_flat = Protocol.get_bool(outer_msg, "topFlat", default_top_flat)
+        else:
+            top_flat = default_top_flat
+        return "top" if top_flat else "none"
+
+    @classmethod
+    def _build_region(cls, rx: int, ry: int, rw: int, rh: int, rad: int, flat_edge: str):
         if rw <= 0 or rh <= 0:
             return None
-        if rad > 0:
-            if top_flat:
-                rgn = gdi32.CreateRoundRectRgn(
-                    rx, ry - rad, rx + rw + 1, ry + rh + 1, rad * 2, rad * 2
-                )
-                if rgn and ry > 0:
-                    clip = gdi32.CreateRectRgn(rx, ry, rx + rw + 1, ry + rh + 1)
-                    if clip:
-                        gdi32.CombineRgn(rgn, rgn, clip, RGN_AND)
-                        gdi32.DeleteObject(clip)
-                return rgn
-            return gdi32.CreateRoundRectRgn(rx, ry, rx + rw + 1, ry + rh + 1, rad * 2, rad * 2)
-        return gdi32.CreateRectRgn(rx, ry, rx + rw, ry + rh)
+        left = rx
+        top = ry
+        right = rx + rw
+        bottom = ry + rh
 
-    def _apply_region_dict(self, hwnd: int, region: dict, scale: float) -> tuple[int, int, int, int, int]:
+        if rad <= 0:
+            return gdi32.CreateRectRgn(left, top, right, bottom)
+
+        rgn = gdi32.CreateRoundRectRgn(left, top, right + 1, bottom + 1, rad * 2, rad * 2)
+        if not rgn:
+            return None
+
+        edge = cls._normalize_flat_edge(flat_edge) or "none"
+        strip = None
+        if edge == "top":
+            strip = gdi32.CreateRectRgn(left, top, right, min(bottom, top + rad))
+        elif edge == "left":
+            strip = gdi32.CreateRectRgn(left, top, min(right, left + rad), bottom)
+        elif edge == "right":
+            strip = gdi32.CreateRectRgn(max(left, right - rad), top, right, bottom)
+
+        if strip:
+            gdi32.CombineRgn(rgn, rgn, strip, RGN_OR)
+            gdi32.DeleteObject(strip)
+
+        return rgn
+
+    def _apply_region_dict(
+        self,
+        hwnd: int,
+        region: dict,
+        scale: float,
+        outer_msg: dict | None = None,
+    ) -> tuple[int, int, int, int, int, str]:
         coord_space = (Protocol.get_str(region, "coordinateSpace", "dip") or "dip").strip().lower()
         r_scale = 1.0 if coord_space == "physical" else scale
         rx = int(round(Protocol.get_float(region, "x", 0.0) * r_scale))
@@ -2293,17 +2413,16 @@ class WindowManager:
         rw = max(1, int(round(Protocol.get_float(region, "width", 0.0) * r_scale)))
         rh = max(1, int(round(Protocol.get_float(region, "height", 0.0) * r_scale)))
         rad = max(0, int(round(Protocol.get_float(region, "radius", 0.0) * r_scale)))
-        default_top_flat = ry == 0
-        top_flat = Protocol.get_bool(region, "topFlat", default_top_flat)
+        flat_edge = self._resolve_flat_edge(region, outer_msg, ry)
 
-        rgn = self._build_region(rx, ry, rw, rh, rad, top_flat)
+        rgn = self._build_region(rx, ry, rw, rh, rad, flat_edge)
         if not rgn:
             raise RuntimeError("Failed to create Win32 HRGN for overlay region")
         res = user32.SetWindowRgn(hwnd, rgn, True)
         if res == 0:
             gdi32.DeleteObject(rgn)
             raise RuntimeError(f"SetWindowRgn failed with Win32 error {ctypes.get_last_error()}")
-        return (rx, ry, rw, rh, rad)
+        return (rx, ry, rw, rh, rad, flat_edge)
 
     def _refresh_watcher_if_auto(self, hwnd: int, watcher: OutsidePointerWatcher | None) -> None:
         if watcher is None:
@@ -2417,7 +2536,7 @@ class WindowManager:
 
         # 6. Apply or clear optional window-local HRGN
         region_applied = False
-        phys_region: tuple[int, int, int, int, int] | None = None
+        phys_region: tuple[int, int, int, int, int, str] | None = None
         clear_region = Protocol.get_bool(msg, "clearRegion", False)
         region_explicit_null = ("region" in msg and msg["region"] is None)
         region_dict = Protocol.get_dict(msg, "region")
@@ -2429,7 +2548,7 @@ class WindowManager:
                 self._overlay_phys_region = None
             region_applied = True
         elif region_dict is not None:
-            phys_region = self._apply_region_dict(hwnd, region_dict, scale)
+            phys_region = self._apply_region_dict(hwnd, region_dict, scale, msg)
             with self._overlay_lock:
                 self._overlay_hwnd = hwnd
                 self._overlay_phys_region = phys_region
@@ -2459,6 +2578,7 @@ class WindowManager:
                 "width": phys_region[2],
                 "height": phys_region[3],
                 "radius": phys_region[4],
+                "flatEdge": phys_region[5],
             }
         return result
 
@@ -2481,7 +2601,7 @@ class WindowManager:
 
         clear_region = Protocol.get_bool(msg, "clearRegion", False)
         region_dict = Protocol.get_dict(msg, "region")
-        phys_region: tuple[int, int, int, int, int] | None = None
+        phys_region: tuple[int, int, int, int, int, str] | None = None
 
         if clear_region or ("region" in msg and msg["region"] is None):
             user32.SetWindowRgn(hwnd, None, True)
@@ -2492,7 +2612,7 @@ class WindowManager:
             src = region_dict if region_dict is not None else msg
             if not (Protocol.has_key(src, "width") and Protocol.has_key(src, "height")):
                 raise ValueError("set-overlay-hit-rect requires width and height (or clearRegion: true)")
-            phys_region = self._apply_region_dict(hwnd, src, scale)
+            phys_region = self._apply_region_dict(hwnd, src, scale, msg)
             with self._overlay_lock:
                 self._overlay_hwnd = hwnd
                 self._overlay_phys_region = phys_region
@@ -2516,6 +2636,7 @@ class WindowManager:
                 "width": phys_region[2],
                 "height": phys_region[3],
                 "radius": phys_region[4],
+                "flatEdge": phys_region[5],
             }
         else:
             out["physRegion"] = None
@@ -2658,7 +2779,7 @@ class WindowManager:
         with self._overlay_lock:
             phys_rgn = self._overlay_phys_region if self._overlay_hwnd == hwnd else None
         if phys_rgn is not None:
-            rx, ry, rw, rh, _ = phys_rgn
+            rx, ry, rw, rh, _, _ = phys_rgn
             left = rect.left + rx - pad_px
             top = rect.top + ry - pad_px
             right = rect.left + rx + rw + pad_px
@@ -4160,8 +4281,13 @@ class BridgeHost:
                 p1 = Protocol.get_str(hk, "paste1", None) if Protocol.has_key(hk, "paste1") else None
                 p2 = Protocol.get_str(hk, "paste2", None) if Protocol.has_key(hk, "paste2") else None
                 p3 = Protocol.get_str(hk, "paste3", None) if Protocol.has_key(hk, "paste3") else None
+                pos_l = Protocol.get_str(hk, "positionLeft", None) if Protocol.has_key(hk, "positionLeft") else None
+                pos_t = Protocol.get_str(hk, "positionTop", None) if Protocol.has_key(hk, "positionTop") else None
+                pos_r = Protocol.get_str(hk, "positionRight", None) if Protocol.has_key(hk, "positionRight") else None
                 paused = Protocol.get_bool(hk, "paused", False)
-                summary = self._keyboard_hook.update_config(toggle, m1, m2, m3, paused, p1, p2, p3, m4)
+                summary = self._keyboard_hook.update_config(
+                    toggle, m1, m2, m3, paused, p1, p2, p3, m4, pos_l, pos_t, pos_r
+                )
                 self._proto.write_response(req_id, cmd, True, summary)
                 return
 
@@ -4210,6 +4336,11 @@ class BridgeHost:
                 args = Protocol.get_str(msg, "args", "") or ""
                 self._window_manager.launch_app(target, args)
                 self._proto.write_response(req_id, cmd, True, {"launched": True, "target": target})
+                return
+
+            if cmd == "check-store-update":
+                res = check_store_updates()
+                self._proto.write_response(req_id, cmd, True, res)
                 return
 
             if cmd == "list-windows":
@@ -4298,6 +4429,75 @@ class BridgeHost:
             except Exception:
                 pass
             self._hwnd = None
+
+
+def check_store_updates() -> dict:
+    """Detect MSIX package identity cleanly; unpackaged Python runs return packaged=False."""
+    ERROR_SUCCESS = 0
+    ERROR_INSUFFICIENT_BUFFER = 122
+    APPMODEL_ERROR_NO_PACKAGE = 15700
+
+    try:
+        fn = getattr(kernel32, "GetCurrentPackageFullName", None)
+        if fn is None:
+            return {
+                "packaged": False,
+                "updateAvailable": False,
+                "mandatory": False,
+                "updateCount": 0,
+            }
+
+        length = wintypes.UINT(0)
+        rc = int(fn(ctypes.byref(length), None))
+        if rc == APPMODEL_ERROR_NO_PACKAGE:
+            return {
+                "packaged": False,
+                "updateAvailable": False,
+                "mandatory": False,
+                "updateCount": 0,
+            }
+
+        package_version = None
+        if rc == ERROR_INSUFFICIENT_BUFFER and length.value > 0:
+            buf = ctypes.create_unicode_buffer(length.value)
+            rc = int(fn(ctypes.byref(length), buf))
+            if rc == APPMODEL_ERROR_NO_PACKAGE:
+                return {
+                    "packaged": False,
+                    "updateAvailable": False,
+                    "mandatory": False,
+                    "updateCount": 0,
+                }
+            if rc == ERROR_SUCCESS and buf.value:
+                parts = buf.value.split("_")
+                if len(parts) >= 2 and parts[1]:
+                    package_version = parts[1]
+
+        if rc == ERROR_SUCCESS:
+            result = {
+                "packaged": True,
+                "updateAvailable": False,
+                "mandatory": False,
+                "updateCount": 0,
+            }
+            if package_version:
+                result["packageVersion"] = package_version
+            return result
+
+        return {
+            "packaged": False,
+            "updateAvailable": False,
+            "mandatory": False,
+            "updateCount": 0,
+        }
+    except Exception as ex:
+        return {
+            "packaged": False,
+            "updateAvailable": False,
+            "mandatory": False,
+            "updateCount": 0,
+            "error": str(ex),
+        }
 
 
 def main() -> int:

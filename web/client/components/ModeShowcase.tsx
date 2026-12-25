@@ -19,7 +19,7 @@ interface ModeFrame {
 const MODE_FRAMES: readonly ModeFrame[] = [
   {
     id: 'clipboard',
-    shortcut: 'Alt+1',
+    shortcut: 'Ctrl+Alt+1',
     title: 'Clipboard',
     description:
       'Your recent links, files, and images stay ready to paste into any app.',
@@ -28,7 +28,7 @@ const MODE_FRAMES: readonly ModeFrame[] = [
   },
   {
     id: 'workspace',
-    shortcut: 'Alt+2',
+    shortcut: 'Ctrl+Alt+2',
     title: 'Workspace',
     description:
       'Snip a region, sample any pixel hex, or launch your pinned apps in seconds.',
@@ -37,7 +37,7 @@ const MODE_FRAMES: readonly ModeFrame[] = [
   },
   {
     id: 'focus',
-    shortcut: 'Alt+3',
+    shortcut: 'Ctrl+Alt+3',
     title: 'Focus & Media',
     description:
       'Run a quiet Pomodoro timer beside native Windows playback, volume, and quick mic mute.',
@@ -46,7 +46,7 @@ const MODE_FRAMES: readonly ModeFrame[] = [
   },
   {
     id: 'tasks',
-    shortcut: 'Alt+4',
+    shortcut: 'Ctrl+Alt+4',
     title: 'Tasks',
     description:
       'Capture quick todos right in the notch and check them off without switching.',

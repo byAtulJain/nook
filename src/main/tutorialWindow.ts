@@ -14,6 +14,7 @@ import { IPC_CHANNELS } from '../shared/ipc';
 import type {
   NotchExpandOptions,
   NotchMode,
+  NotchPosition,
   NotchRuntimeState,
   OverlayRegionRect,
   OverlayWindowConfigResult,
@@ -24,7 +25,7 @@ import type {
 import { parseNativeWindowHandle } from './notchWindow';
 import type { RendererTarget } from './paths';
 
-export const TUTORIAL_TOTAL_STEPS = 6;
+export const TUTORIAL_TOTAL_STEPS = 4;
 export const TUTORIAL_ANCHOR_GAP_PX = 8;
 export const STEP_0_AUTO_ADVANCE_MS = 900;
 export const TUTORIAL_POST_SHOW_RESYNC_MS = 120;
@@ -52,25 +53,13 @@ export const TUTORIAL_STEP_CONFIGS: Record<TutorialStepId, TutorialStepConfig> =
   2: {
     step: 2,
     highlight: 'mode-2',
-    pointerOffsetX: -88,
+    pointerOffsetX: -36,
     anchor: 'expanded',
   },
   3: {
     step: 3,
-    highlight: 'mode-3',
-    pointerOffsetX: -36,
-    anchor: 'expanded',
-  },
-  4: {
-    step: 4,
-    highlight: 'mode-4',
-    pointerOffsetX: 28,
-    anchor: 'expanded',
-  },
-  5: {
-    step: 5,
     highlight: 'controls',
-    pointerOffsetX: 205,
+    pointerOffsetX: 168,
     anchor: 'expanded',
   },
 };
@@ -82,6 +71,7 @@ export interface TutorialNotchAdapter {
   setExpanded(expanded: boolean, options?: NotchExpandOptions): NotchRuntimeState;
   setPinnedOpen(pinnedOpen: boolean): NotchRuntimeState;
   setMode(mode: NotchMode): NotchRuntimeState;
+  setPosition?(position: NotchPosition, options?: { showToast?: boolean }): NotchRuntimeState;
   setTutorialHighlight(target: TutorialHighlightTarget): NotchRuntimeState;
   reposition(syncOverlay?: boolean): void;
 }
@@ -148,7 +138,9 @@ function clampStep(step: number): TutorialStepId {
   }
   const rounded = Math.round(step);
   if (rounded <= 0) return 0;
-  if (rounded >= 5) return 5;
+  if (rounded >= TUTORIAL_TOTAL_STEPS - 1) {
+    return (TUTORIAL_TOTAL_STEPS - 1) as TutorialStepId;
+  }
   return rounded as TutorialStepId;
 }
 
@@ -169,7 +161,10 @@ export class TutorialWindowController {
   private isShown = false;
   private isSyncingNotch = false;
   private notchExpandedDuringStep0 = false;
-  private step5HiddenOnce = false;
+  private step3HiddenOnce = false;
+  private step3InitialPosition: NotchPosition = 'top';
+  private step3LastPosition: NotchPosition = 'top';
+  private step3MovedPosition = false;
 
   private autoAdvanceTimer: NodeJS.Timeout | null = null;
   private postShowResyncTimer: NodeJS.Timeout | null = null;
@@ -194,6 +189,14 @@ export class TutorialWindowController {
     this.clearAutoAdvanceTimer();
     this.clearPostShowResyncTimer();
     this.onBeforeStart?.();
+    if (
+      this.notch.getRuntimeState().position !== 'top' &&
+      typeof this.notch.setPosition === 'function'
+    ) {
+      this.syncNotch(() => {
+        this.notch.setPosition?.('top', { showToast: false });
+      });
+    }
     this.ensureWindow();
     this.applyStep(0);
     return this.getState();
@@ -203,7 +206,7 @@ export class TutorialWindowController {
     if (!this.state.active) {
       return this.getState();
     }
-    if (this.state.step >= 5) {
+    if (this.state.step >= TUTORIAL_TOTAL_STEPS - 1) {
       return this.finish();
     }
     return this.goToStep((this.state.step + 1) as TutorialStepId);
@@ -287,7 +290,7 @@ export class TutorialWindowController {
       if (runtime.visible && runtime.expanded && !this.state.stepCompleted) {
         this.notchExpandedDuringStep0 = true;
         this.state.stepCompleted = true;
-        this.state.stepFeedback = 'Nice! You opened Nook.';
+        this.state.stepFeedback = 'Opened!';
 
         // Pin Notch open during the 900ms celebration so pointer movement toward
         // the tutorial card cannot hover-collapse it right before Step 1.
@@ -313,44 +316,66 @@ export class TutorialWindowController {
     }
 
     if (this.state.step === 2) {
-      if (runtime.expanded && runtime.activeMode === 2 && !this.state.stepCompleted) {
-        this.state.stepCompleted = true;
-        this.state.stepFeedback = 'Workspace active!';
-        this.emitState();
-      }
-      return;
-    }
-
-    if (this.state.step === 3) {
-      if (runtime.expanded && runtime.activeMode === 3 && !this.state.stepCompleted) {
-        this.state.stepCompleted = true;
-        this.state.stepFeedback = 'Focus & Media ready!';
-        this.emitState();
-      }
-      return;
-    }
-
-    if (this.state.step === 4) {
-      if (runtime.expanded && runtime.activeMode === 4 && !this.state.stepCompleted) {
-        this.state.stepCompleted = true;
-        this.state.stepFeedback = 'Tasks ready — try adding a quick item!';
-        this.emitState();
-      }
-      return;
-    }
-
-    if (this.state.step === 5) {
-      if (!runtime.visible) {
-        this.step5HiddenOnce = true;
-        const feedback = 'Notch hidden — press Ctrl+Alt again to show it!';
+      if (
+        runtime.expanded &&
+        (runtime.activeMode === 2 || runtime.activeMode === 3 || runtime.activeMode === 4)
+      ) {
+        const feedback =
+          runtime.activeMode === 2
+            ? 'Workspace active!'
+            : runtime.activeMode === 3
+              ? 'Focus & Media ready!'
+              : 'Tasks ready!';
         if (!this.state.stepCompleted || this.state.stepFeedback !== feedback) {
           this.state.stepCompleted = true;
           this.state.stepFeedback = feedback;
           this.emitState();
         }
-      } else if (runtime.visible && this.step5HiddenOnce) {
-        const feedback = 'Back in action! You are ready to use Nook.';
-        if (this.state.stepFeedback !== feedback) {
+      }
+      return;
+    }
+
+    if (this.state.step === 3) {
+      if (!runtime.visible) {
+        this.step3HiddenOnce = true;
+        const feedback = 'Notch hidden — press Ctrl+Alt to show it!';
+        if (!this.state.stepCompleted || this.state.stepFeedback !== feedback) {
+          this.state.stepCompleted = true;
+          this.state.stepFeedback = feedback;
+          this.emitState();
+        }
+        return;
+      }
+
+      if (runtime.position !== this.step3LastPosition) {
+        this.step3LastPosition = runtime.position;
+        if (
+          runtime.position === 'left' ||
+          runtime.position === 'right' ||
+          runtime.position !== this.step3InitialPosition ||
+          this.step3MovedPosition
+        ) {
+          this.step3MovedPosition = true;
+          const edgeLabel =
+            runtime.position === 'left'
+              ? 'Left'
+              : runtime.position === 'right'
+                ? 'Right'
+                : 'Top';
+          const feedback = `Docked to ${edgeLabel} edge! You're all set.`;
+          if (!this.state.stepCompleted || this.state.stepFeedback !== feedback) {
+            this.state.stepCompleted = true;
+            this.state.stepFeedback = feedback;
+            this.emitState();
+          }
+          return;
+        }
+      }
+
+      if (runtime.visible && this.step3HiddenOnce) {
+        this.step3HiddenOnce = false;
+        const feedback = "Back in action! You're all set.";
+        if (!this.state.stepCompleted || this.state.stepFeedback !== feedback) {
           this.state.stepCompleted = true;
           this.state.stepFeedback = feedback;
           this.emitState();
@@ -363,7 +388,7 @@ export class TutorialWindowController {
     if (!this.state.active || this.state.step !== 1) {
       return;
     }
-    const feedback = 'Captured into Slot #1!';
+    const feedback = 'Captured in Slot #1!';
     if (this.state.stepCompleted && this.state.stepFeedback === feedback) {
       return;
     }
@@ -373,7 +398,7 @@ export class TutorialWindowController {
   }
 
   notifyFocusStarted(): void {
-    if (!this.state.active || this.state.step !== 3) {
+    if (!this.state.active || this.state.step !== 2) {
       return;
     }
     const feedback = 'Focus & Media ready!';
@@ -386,7 +411,7 @@ export class TutorialWindowController {
   }
 
   notifyTaskAdded(): void {
-    if (!this.state.active || this.state.step !== 4) {
+    if (!this.state.active || this.state.step !== 2) {
       return;
     }
     const feedback = 'Task added to your Notch!';
@@ -410,7 +435,10 @@ export class TutorialWindowController {
     const wasActive = this.state.active;
     this.state = createDefaultTutorialState();
     this.notchExpandedDuringStep0 = false;
-    this.step5HiddenOnce = false;
+    this.step3HiddenOnce = false;
+    this.step3InitialPosition = 'top';
+    this.step3LastPosition = 'top';
+    this.step3MovedPosition = false;
     if (wasActive) {
       this.syncNotch(() => {
         this.notch.setTutorialHighlight(null);
@@ -429,10 +457,14 @@ export class TutorialWindowController {
     const wasActive = this.state.active;
     this.state = createDefaultTutorialState();
     this.notchExpandedDuringStep0 = false;
-    this.step5HiddenOnce = false;
+    this.step3HiddenOnce = false;
+    this.step3InitialPosition = 'top';
+    this.step3LastPosition = 'top';
+    this.step3MovedPosition = false;
 
     this.onCompleteOnboarding();
 
+    // Preserve whatever edge (Left / Top / Right) the user chose during Step 3.
     this.syncNotch(() => {
       this.notch.setTutorialHighlight(null);
       this.notch.setPinnedOpen(false);
@@ -452,7 +484,8 @@ export class TutorialWindowController {
   private applyStep(step: TutorialStepId): void {
     const cfg = TUTORIAL_STEP_CONFIGS[step];
     this.notchExpandedDuringStep0 = false;
-    this.step5HiddenOnce = false;
+    this.step3HiddenOnce = false;
+    this.step3MovedPosition = false;
 
     this.state = {
       active: true,
@@ -489,6 +522,12 @@ export class TutorialWindowController {
 
       this.notch.setTutorialHighlight(cfg.highlight);
     });
+
+    if (step === 3) {
+      const currentPos = this.notch.getRuntimeState().position;
+      this.step3InitialPosition = currentPos;
+      this.step3LastPosition = currentPos;
+    }
 
     if (this.win && !this.win.isDestroyed()) {
       if (this.isReadyToShow) {

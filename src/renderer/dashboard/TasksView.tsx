@@ -6,6 +6,7 @@ type TaskFilter = 'all' | 'active' | 'completed';
 
 interface TasksViewProps {
   tasks: TodoTask[];
+  mode4Hotkey?: string;
   onAddTask: (text: string) => Promise<void> | void;
   onToggleTask: (id: string) => void;
   onDeleteTask: (id: string) => void;
@@ -30,6 +31,7 @@ function formatRelativeTime(timestamp: number): string {
 
 export const TasksView: React.FC<TasksViewProps> = ({
   tasks,
+  mode4Hotkey = 'Ctrl+Alt+4',
   onAddTask,
   onToggleTask,
   onDeleteTask,
@@ -166,7 +168,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
             </div>
             <div className="nook-empty-desc">
               {tasks.length === 0
-                ? 'Add a task above or press Alt+4 anywhere on Windows to capture to-dos directly from the notch.'
+                ? `Add a task above or press ${mode4Hotkey} anywhere on Windows to capture to-dos directly from the notch.`
                 : activeFilter === 'active'
                   ? 'Everything on your list is checked off. Add a new task above or clear completed items.'
                   : 'Check off any active task to track completed work here.'}

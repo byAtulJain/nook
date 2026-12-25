@@ -108,21 +108,29 @@ export const TopBar: React.FC<TopBarProps> = ({ onNavigate }) => {
         return;
       }
 
-      if (isTyping || e.ctrlKey || e.metaKey) return;
+      if (isTyping || e.metaKey || e.shiftKey) return;
 
-      if (e.altKey && !e.shiftKey) {
+      if (e.ctrlKey && e.altKey) {
         if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
           e.preventDefault();
           const nextMode = Number(e.key) as NotchModeId;
           setMode(nextMode);
           setOpen(true);
         }
+        return;
+      }
+
+      if (e.altKey && !e.ctrlKey && open && mode === 1) {
+        if (e.key === '1' || e.key === '2' || e.key === '3') {
+          e.preventDefault();
+          handleCopySlot(Number(e.key));
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open]);
+  }, [open, mode]);
 
   const handleCopySlot = (slot: number) => {
     setCopiedSlot(slot);
@@ -274,7 +282,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onNavigate }) => {
                           </span>
                         </span>
                         <span className="notch-clip-status">
-                          {isCopied ? 'Copied' : `Alt+Shift+${clip.slot}`}
+                          {isCopied ? 'Copied' : `Alt+${clip.slot}`}
                         </span>
                       </button>
                     );

@@ -26,12 +26,14 @@ import type {
   NookStateSnapshot,
   NotchExpandOptions,
   NotchMode,
+  NotchPosition,
   NotchRuntimeState,
   OpenWindowInfo,
   PinnedApp,
   TodoTask,
   TutorialState,
   TutorialStepId,
+  UpdateState,
 } from '../shared/types';
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): Unsubscribe {
@@ -52,6 +54,8 @@ const api: NookApi = {
   // Notch shell
   setMode: (mode: NotchMode): Promise<NotchRuntimeState> =>
     ipcRenderer.invoke(IPC_CHANNELS.NOTCH_SET_MODE, mode),
+  setPosition: (position: NotchPosition): Promise<NotchRuntimeState> =>
+    ipcRenderer.invoke(IPC_CHANNELS.NOTCH_SET_POSITION, position),
   setExpanded: (
     expanded: boolean,
     options?: NotchExpandOptions
@@ -170,6 +174,12 @@ const api: NookApi = {
   finishTutorial: (): Promise<TutorialState> => ipcRenderer.invoke(IPC_CHANNELS.TUTORIAL_FINISH),
   skipTutorial: (): Promise<TutorialState> => ipcRenderer.invoke(IPC_CHANNELS.TUTORIAL_SKIP),
 
+  // Microsoft Store Updates
+  getUpdateState: (): Promise<UpdateState> => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_GET),
+  checkForUpdates: (): Promise<UpdateState> => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK),
+  openStoreUpdate: (): Promise<ActionResult> => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_OPEN_STORE),
+  dismissUpdate: (): Promise<UpdateState> => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_DISMISS),
+
   // Settings & System
   getSettings: (): Promise<NookSettings> =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET),
@@ -217,6 +227,8 @@ const api: NookApi = {
     subscribe<DashboardTab>(IPC_CHANNELS.EVENT_DASHBOARD_TAB, listener),
   onTutorialChanged: (listener: (state: TutorialState) => void): Unsubscribe =>
     subscribe<TutorialState>(IPC_CHANNELS.EVENT_TUTORIAL_CHANGED, listener),
+  onUpdateChanged: (listener: (state: UpdateState) => void): Unsubscribe =>
+    subscribe<UpdateState>(IPC_CHANNELS.UPDATE_CHANGED, listener),
 };
 
 contextBridge.exposeInMainWorld('nook', api);

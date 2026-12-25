@@ -62,6 +62,9 @@ for raw in sys.stdin:
             "paste1": msg.get("paste1"),
             "paste2": msg.get("paste2"),
             "paste3": msg.get("paste3"),
+            "positionLeft": msg.get("positionLeft"),
+            "positionTop": msg.get("positionTop"),
+            "positionRight": msg.get("positionRight"),
             "paused": msg.get("paused", False),
         }})
         emit({"event": "hotkey", "action": "mode-2"})
@@ -71,6 +74,10 @@ for raw in sys.stdin:
             emit({"event": "hotkey", "action": "paste-1"})
             emit({"event": "hotkey", "action": "paste-2"})
             emit({"event": "hotkey", "action": "paste-3"})
+        if msg.get("positionLeft") == "Ctrl+Shift+Left":
+            emit({"event": "hotkey", "action": "position-left"})
+            emit({"event": "hotkey", "action": "position-top"})
+            emit({"event": "hotkey", "action": "position-right"})
     elif cmd == "set-clipboard":
         emit({"id": req_id, "cmd": "set-clipboard", "ok": True, "data": {
             "kind": msg.get("kind"),
@@ -133,6 +140,14 @@ for raw in sys.stdin:
             "hwnd": msg.get("hwnd", ""),
             "focused": focused,
             "restoredExternal": (not focused) and restore_ext,
+        }})
+    elif cmd == "check-store-update":
+        emit({"id": req_id, "cmd": "check-store-update", "ok": True, "data": {
+            "packaged": True,
+            "updateAvailable": True,
+            "mandatory": False,
+            "updateCount": 1,
+            "packageVersion": "1.0.1.0",
         }})
     elif cmd == "shutdown":
         emit({"id": req_id, "cmd": "shutdown", "ok": True, "data": {"shuttingDown": True}})
@@ -198,13 +213,16 @@ describe('BridgeClient', () => {
 
     const hkOk = await client.setHotkeys({
       toggleChord: 'Ctrl+Alt',
-      mode1: 'Alt+1',
-      mode2: 'Alt+2',
-      mode3: 'Alt+3',
-      mode4: 'Alt+4',
-      paste1: 'Alt+Shift+1',
-      paste2: 'Alt+Shift+2',
-      paste3: 'Alt+Shift+3',
+      mode1: 'Ctrl+Alt+1',
+      mode2: 'Ctrl+Alt+2',
+      mode3: 'Ctrl+Alt+3',
+      mode4: 'Ctrl+Alt+4',
+      paste1: 'Alt+1',
+      paste2: 'Alt+2',
+      paste3: 'Alt+3',
+      positionLeft: 'Ctrl+Alt+Left',
+      positionTop: 'Ctrl+Alt+Up',
+      positionRight: 'Ctrl+Alt+Right',
       paused: false,
     });
     expect(hkOk).toBe(true);
@@ -357,13 +375,16 @@ describe('BridgeClient', () => {
 
     const hkOk = await client.setHotkeys({
       toggleChord: 'Ctrl+Alt',
-      mode1: 'Alt+1',
-      mode2: 'Alt+2',
-      mode3: 'Alt+3',
-      mode4: 'Alt+4',
+      mode1: 'Ctrl+Alt+1',
+      mode2: 'Ctrl+Alt+2',
+      mode3: 'Ctrl+Alt+3',
+      mode4: 'Ctrl+Alt+4',
       paste1: 'Alt+Numpad1',
-      paste2: 'Alt+Shift+2',
+      paste2: 'Alt+2',
       paste3: 'Ctrl+Shift+3',
+      positionLeft: 'Ctrl+Alt+Left',
+      positionTop: 'Ctrl+Alt+Up',
+      positionRight: 'Ctrl+Alt+Right',
       paused: false,
     });
     expect(hkOk).toBe(true);
@@ -395,9 +416,9 @@ describe('BridgeClient', () => {
 
     const setHotkeysCmd = commands.find((c) => c.cmd === 'set-hotkeys');
     expect(setHotkeysCmd).toBeDefined();
-    expect(setHotkeysCmd?.mode4).toBe('Alt+4');
+    expect(setHotkeysCmd?.mode4).toBe('Ctrl+Alt+4');
     expect(setHotkeysCmd?.paste1).toBe('Alt+Numpad1');
-    expect(setHotkeysCmd?.paste2).toBe('Alt+Shift+2');
+    expect(setHotkeysCmd?.paste2).toBe('Alt+2');
     expect(setHotkeysCmd?.paste3).toBe('Ctrl+Shift+3');
 
     const clipboardCmds = commands.filter((c) => c.cmd === 'set-clipboard');
@@ -436,13 +457,16 @@ describe('BridgeClient', () => {
 
     const hkOk = await client.setHotkeys({
       toggleChord: 'Ctrl+Alt',
-      mode1: 'Alt+1',
-      mode2: 'Alt+2',
-      mode3: 'Alt+3',
+      mode1: 'Ctrl+Alt+1',
+      mode2: 'Ctrl+Alt+2',
+      mode3: 'Ctrl+Alt+3',
       mode4: 'Alt+Shift+4',
-      paste1: 'Alt+Shift+1',
-      paste2: 'Alt+Shift+2',
-      paste3: 'Alt+Shift+3',
+      paste1: 'Alt+1',
+      paste2: 'Alt+2',
+      paste3: 'Alt+3',
+      positionLeft: 'Ctrl+Alt+Left',
+      positionTop: 'Ctrl+Alt+Up',
+      positionRight: 'Ctrl+Alt+Right',
       paused: false,
     });
     expect(hkOk).toBe(true);
@@ -488,5 +512,138 @@ describe('BridgeClient', () => {
     expect(focusCmds[1].hwnd).toBe('9241918');
     expect(focusCmds[1].focused).toBe(false);
     expect(focusCmds[1].restoreExternal).toBe(true);
+  });
+
+  it('supports checkStoreUpdate command when connected and returns unpackaged fallback when disconnected', async () => {
+    const missingExePath = path.join(tmpDir, 'nonexistent-nook-bridge.exe');
+    client = new BridgeClient({
+      executablePath: missingExePath,
+      pythonScriptPath: mockPyPath,
+      cacheDir,
+      ignorePid: process.pid,
+      commandTimeoutMs: 3000,
+    });
+
+    // Safe fallback before bridge starts
+    const disconnected = await client.checkStoreUpdate();
+    expect(disconnected).toEqual({
+      packaged: false,
+      updateAvailable: false,
+      mandatory: false,
+      updateCount: 0,
+    });
+
+    const readyPromise = new Promise<BridgeReadyEvent>((resolve) => {
+      client!.once('ready', resolve);
+    });
+    client.start();
+    await readyPromise;
+
+    const connected = await client.checkStoreUpdate();
+    expect(connected).toEqual({
+      packaged: true,
+      updateAvailable: true,
+      mandatory: false,
+      updateCount: 1,
+      packageVersion: '1.0.1.0',
+    });
+
+    await client.shutdown();
+  });
+
+  it('forwards positionLeft/Top/Right in setHotkeys and flatEdge in configureOverlayWindow and setOverlayHitRect', async () => {
+    const missingExePath = path.join(tmpDir, 'nonexistent-nook-bridge.exe');
+    client = new BridgeClient({
+      executablePath: missingExePath,
+      pythonScriptPath: mockPyPath,
+      cacheDir,
+      ignorePid: process.pid,
+      commandTimeoutMs: 3000,
+    });
+
+    const readyPromise = new Promise<BridgeReadyEvent>((resolve) => {
+      client!.once('ready', resolve);
+    });
+
+    const receivedActions: string[] = [];
+    const posEventsDone = new Promise<void>((resolve) => {
+      client!.on('hotkey', (evt) => {
+        receivedActions.push(evt.action);
+        if (
+          receivedActions.includes('position-left') &&
+          receivedActions.includes('position-top') &&
+          receivedActions.includes('position-right')
+        ) {
+          resolve();
+        }
+      });
+    });
+
+    client.start();
+    await readyPromise;
+
+    const hkOk = await client.setHotkeys({
+      toggleChord: 'Ctrl+Alt',
+      mode1: 'Ctrl+Alt+1',
+      mode2: 'Ctrl+Alt+2',
+      mode3: 'Ctrl+Alt+3',
+      mode4: 'Ctrl+Alt+4',
+      paste1: 'Alt+1',
+      paste2: 'Alt+2',
+      paste3: 'Alt+3',
+      positionLeft: 'Ctrl+Shift+Left',
+      positionTop: 'Ctrl+Shift+Up',
+      positionRight: 'Ctrl+Shift+Right',
+      paused: false,
+    });
+    expect(hkOk).toBe(true);
+    await posEventsDone;
+
+    await client.configureOverlayWindow({
+      hwnd: '9241918',
+      region: {
+        x: 0,
+        y: 212,
+        width: 40,
+        height: 156,
+        radius: 18,
+        topFlat: false,
+        flatEdge: 'left',
+      },
+    });
+
+    await client.setOverlayHitRect({
+      hwnd: '9241918',
+      x: 44,
+      y: 26,
+      width: 336,
+      height: 528,
+      radius: 22,
+      topFlat: false,
+      flatEdge: 'right',
+    });
+
+    await client.shutdown();
+
+    const logFile = path.join(cacheDir, 'received_commands.jsonl');
+    const commands = fs
+      .readFileSync(logFile, 'utf8')
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+
+    const hkCmd = commands.find((c) => c.cmd === 'set-hotkeys');
+    expect(hkCmd?.positionLeft).toBe('Ctrl+Shift+Left');
+    expect(hkCmd?.positionTop).toBe('Ctrl+Shift+Up');
+    expect(hkCmd?.positionRight).toBe('Ctrl+Shift+Right');
+
+    const cfgCmd = commands.find((c) => c.cmd === 'configure-overlay-window');
+    expect(cfgCmd?.flatEdge).toBe('left');
+    expect((cfgCmd?.region as Record<string, unknown>)?.flatEdge).toBe('left');
+    expect((cfgCmd?.region as Record<string, unknown>)?.topFlat).toBe(false);
+
+    const hitCmd = commands.find((c) => c.cmd === 'set-overlay-hit-rect');
+    expect(hitCmd?.flatEdge).toBe('right');
+    expect(hitCmd?.topFlat).toBe(false);
   });
 });

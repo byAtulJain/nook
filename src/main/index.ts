@@ -43,12 +43,14 @@ import type {
   NookStateSnapshot,
   NotchExpandOptions,
   NotchMode,
+  NotchPosition,
   NotchRuntimeState,
   OpenWindowInfo,
   PinnedApp,
   TodoTask,
   TutorialState,
   TutorialStepId,
+  UpdateState,
 } from '../shared/types';
 import { BridgeClient } from './bridgeClient';
 import { CaptureWindowController } from './captureWindow';
@@ -68,6 +70,7 @@ import { SettingsStore } from './settingsStore';
 import { TasksStore } from './tasksStore';
 import { TrayController } from './tray';
 import { TutorialWindowController } from './tutorialWindow';
+import { UpdateService } from './updateService';
 
 // ---------------------------------------------------------------------------
 // CLI flags & environment configuration
@@ -132,6 +135,7 @@ let dashboardWindow: DashboardWindowController;
 let tutorialWindow: TutorialWindowController;
 let focusTimer: FocusTimerEngine;
 let screenshotService: ScreenshotService;
+let updateService: UpdateService;
 let trayController: TrayController;
 
 let cachedOpenWindows: OpenWindowInfo[] = [];
@@ -414,6 +418,9 @@ function applySettingsSideEffects(prev: NookSettings, next: NookSettings): void 
     prev.hotkeys.paste1 !== next.hotkeys.paste1 ||
     prev.hotkeys.paste2 !== next.hotkeys.paste2 ||
     prev.hotkeys.paste3 !== next.hotkeys.paste3 ||
+    prev.hotkeys.positionLeft !== next.hotkeys.positionLeft ||
+    prev.hotkeys.positionTop !== next.hotkeys.positionTop ||
+    prev.hotkeys.positionRight !== next.hotkeys.positionRight ||
     prev.hotkeys.paused !== next.hotkeys.paused;
 
   if (hotkeysChanged && bridgeClient.isConnected()) {
@@ -422,6 +429,10 @@ function applySettingsSideEffects(prev: NookSettings, next: NookSettings): void 
 
   if (prev.focusMinutes !== next.focusMinutes || prev.breakMinutes !== next.breakMinutes) {
     focusTimer.setDurations(next.focusMinutes, next.breakMinutes);
+  }
+
+  if (notchWindow.getRuntimeState().position !== next.position) {
+    notchWindow.setPosition(next.position, { showToast: false });
   }
 
   if (prev.displayId !== next.displayId) {
@@ -435,6 +446,21 @@ function applySettingsSideEffects(prev: NookSettings, next: NookSettings): void 
 
   trayController.refreshMenu();
   broadcast(IPC_CHANNELS.EVENT_SETTINGS_CHANGED, next);
+}
+
+function setNotchPosition(
+  position: NotchPosition,
+  options?: { showToast?: boolean }
+): NotchRuntimeState {
+  const prev = settingsStore.get();
+  const state = notchWindow.setPosition(position, options);
+  if (prev.position !== state.position) {
+    const next = settingsStore.update({ position: state.position });
+    applySettingsSideEffects(prev, next);
+  } else {
+    trayController.refreshMenu();
+  }
+  return state;
 }
 
 // ---------------------------------------------------------------------------
@@ -455,6 +481,7 @@ function registerIpcHandlers(): void {
       tasks: tasksStore.getAll(),
       displays: listDisplays(),
       tutorial: tutorialWindow.getState(),
+      update: updateService.getState(),
     };
   });
 
@@ -472,6 +499,13 @@ function registerIpcHandlers(): void {
       }
       trayController.refreshMenu();
       return state;
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.NOTCH_SET_POSITION,
+    async (_event, position: NotchPosition): Promise<NotchRuntimeState> => {
+      return setNotchPosition(position, { showToast: false });
     }
   );
 
@@ -895,6 +929,23 @@ function registerIpcHandlers(): void {
     return tutorialWindow.skip();
   });
 
+  // Microsoft Store Updates
+  ipcMain.handle(IPC_CHANNELS.UPDATE_GET, async (): Promise<UpdateState> => {
+    return updateService.getState();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_CHECK, async (): Promise<UpdateState> => {
+    return updateService.checkForUpdates({ manual: true });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_OPEN_STORE, async (): Promise<ActionResult> => {
+    return updateService.openStoreUpdate();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_DISMISS, async (): Promise<UpdateState> => {
+    return updateService.dismiss();
+  });
+
   // Settings & System
   ipcMain.handle(IPC_CHANNELS.SETTINGS_GET, async (): Promise<NookSettings> => {
     return settingsStore.get();
@@ -1036,6 +1087,7 @@ async function performCleanup(): Promise<void> {
     tutorialAutoStartTimer = null;
   }
 
+  updateService?.stop();
   focusTimer?.dispose();
   tutorialWindow?.dispose();
   captureWindow?.dispose();
@@ -1154,6 +1206,9 @@ if (gotSingleInstanceLock) {
           clearTimeout(tutorialAutoStartTimer);
           tutorialAutoStartTimer = null;
         }
+        if (notchWindow.getRuntimeState().position !== 'top') {
+          setNotchPosition('top', { showToast: false });
+        }
         const dashWin = dashboardWindow?.getBrowserWindow();
         if (dashWin && !dashWin.isDestroyed() && dashWin.isVisible() && !dashWin.isMinimized()) {
           dashWin.minimize();
@@ -1186,12 +1241,32 @@ if (gotSingleInstanceLock) {
       showToast: (message, tone) => notchWindow.showToast(message, tone),
     });
 
+    const notificationIconPath = getAssetPath('icons', 'nook-mascot.png');
+    updateService = new UpdateService({
+      currentVersion: app.getVersion(),
+      bridgeClient,
+      openExternal: (url) => shell.openExternal(url),
+      isNotificationSupported: () => Notification.isSupported(),
+      createNotification: (opts) => new Notification(opts),
+      notificationIconPath: fs.existsSync(notificationIconPath) ? notificationIconPath : undefined,
+      disableNotifications: isHeadlessTest,
+    });
+
+    updateService.on('changed', (state) => {
+      broadcast(IPC_CHANNELS.UPDATE_CHANGED, state);
+      trayController?.refreshMenu();
+    });
+
     trayController = new TrayController({
       getRuntime: () => notchWindow.getRuntimeState(),
       getSettings: () => settingsStore.get(),
+      getUpdateState: () => updateService.getState(),
       onToggleVisibility: () => {
         notchWindow.toggleVisibility();
         trayController.refreshMenu();
+      },
+      onSetPosition: (position) => {
+        setNotchPosition(position, { showToast: true });
       },
       onSelectMode: (mode) => {
         notchWindow.switchModeFromHotkey(mode);
@@ -1208,6 +1283,22 @@ if (gotSingleInstanceLock) {
       },
       onStartTutorial: () => {
         tutorialWindow.start();
+      },
+      onCheckForUpdates: () => {
+        void updateService.checkForUpdates({ manual: true }).then((state) => {
+          if (state.status === 'available') {
+            notchWindow.showToast('Update available on Microsoft Store', 'terracotta', 3500);
+          } else if (state.status === 'up-to-date') {
+            notchWindow.showToast('Nook is up to date', 'sage', 2400);
+          } else if (state.status === 'unpackaged') {
+            notchWindow.showToast('Install via Microsoft Store for auto-updates', 'ochre', 3000);
+          } else if (state.status === 'error') {
+            notchWindow.showToast('Could not check Microsoft Store', 'rust', 2800);
+          }
+        });
+      },
+      onOpenStoreUpdate: () => {
+        void updateService.openStoreUpdate();
       },
       onTogglePauseHotkeys: () => {
         const prev = settingsStore.get();
@@ -1271,6 +1362,12 @@ if (gotSingleInstanceLock) {
         void pasteClipboardSlot(1);
       } else if (evt.action === 'paste-3') {
         void pasteClipboardSlot(2);
+      } else if (evt.action === 'position-left') {
+        setNotchPosition('left', { showToast: true });
+      } else if (evt.action === 'position-top') {
+        setNotchPosition('top', { showToast: true });
+      } else if (evt.action === 'position-right') {
+        setNotchPosition('right', { showToast: true });
       }
     });
 
@@ -1342,6 +1439,7 @@ if (gotSingleInstanceLock) {
     }
 
     bridgeClient.start();
+    updateService.start();
 
     if (smokeExitMs !== null) {
       smokeExitTimer = setTimeout(() => {

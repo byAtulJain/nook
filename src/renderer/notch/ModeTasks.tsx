@@ -1,10 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Check, Plus, Trash2 } from 'lucide-react';
-import type { TodoTask } from '@shared/types';
+import type { NotchPosition, TodoTask } from '@shared/types';
 import modeTasksIcon from '../../../assets/icons/mode-tasks.png';
 import { formatRelativeTime } from './utils';
 
 export interface ModeTasksProps {
+  position?: NotchPosition;
   tasks: TodoTask[];
   nowMs: number;
   onAddTask: (text: string) => Promise<void> | void;
@@ -17,6 +18,7 @@ export interface ModeTasksProps {
 const MAX_TASK_LENGTH = 200;
 
 export const ModeTasks: React.FC<ModeTasksProps> = ({
+  position = 'top',
   tasks,
   nowMs,
   onAddTask,
@@ -28,6 +30,7 @@ export const ModeTasks: React.FC<ModeTasksProps> = ({
   const api = typeof window !== 'undefined' ? window.nook : undefined;
   const [draft, setDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const isSide = position === 'left' || position === 'right';
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const lastFocusRequestMsRef = useRef<number>(0);
@@ -127,15 +130,15 @@ export const ModeTasks: React.FC<ModeTasksProps> = ({
   const canSubmit = draft.trim().length > 0 && !submitting;
 
   return (
-    <section className="mode-tasks" aria-label="Tasks Checklist">
+    <section className={`mode-tasks${isSide ? ' is-side' : ''}`} aria-label="Tasks Checklist">
       <div className="section-bar">
         <span className="section-label">
           Tasks
-          <span className="section-count">{openCount} open</span>
+          {!isSide && <span className="section-count">{openCount} open</span>}
         </span>
 
         <span className="section-meta-right">
-          {completedCount > 0 && (
+          {!isSide && completedCount > 0 && (
             <button
               type="button"
               className="section-link-btn task-clear-btn"
@@ -174,7 +177,7 @@ export const ModeTasks: React.FC<ModeTasksProps> = ({
             onMouseDown={requestInputFocus}
             onKeyDown={handleInputKeyDown}
             onBlur={handleInputBlur}
-            placeholder="Add a task and press Enter…"
+            placeholder={isSide ? 'Add a task…' : 'Add a task and press Enter…'}
             aria-label="Add a task"
             autoComplete="off"
             spellCheck={false}
@@ -255,6 +258,30 @@ export const ModeTasks: React.FC<ModeTasksProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {isSide && (
+        <div className="task-side-footer">
+          <span className="task-side-counts">
+            <span>{openCount} open</span>
+            {completedCount > 0 && (
+              <>
+                <span className="clip-meta-sep">·</span>
+                <span>{completedCount} done</span>
+              </>
+            )}
+          </span>
+          {completedCount > 0 && (
+            <button
+              type="button"
+              className="section-link-btn task-clear-btn"
+              onClick={() => void onClearCompleted()}
+              title={`Clear ${completedCount} completed ${completedCount === 1 ? 'task' : 'tasks'}`}
+            >
+              Clear done
+            </button>
+          )}
         </div>
       )}
     </section>

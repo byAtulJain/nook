@@ -5,12 +5,25 @@ import type {
   MediaSessionState,
   NotchExpandOptions,
   NotchMode,
+  NotchPosition,
   NotchToast,
 } from '@shared/types';
+import modeClipboardIcon from '../../../assets/icons/mode-clipboard.png';
+import modeFocusIcon from '../../../assets/icons/mode-focus.png';
+import modeTasksIcon from '../../../assets/icons/mode-tasks.png';
+import modeWorkspaceIcon from '../../../assets/icons/mode-workspace.png';
 import nookMascotIcon from '../../../assets/icons/nook-mascot.png';
 import { formatTimer, getModeCompactLabel, getModeTone } from './utils';
 
+const MODE_ICONS: Record<NotchMode, string> = {
+  1: modeClipboardIcon,
+  2: modeWorkspaceIcon,
+  3: modeFocusIcon,
+  4: modeTasksIcon,
+};
+
 export interface CompactPillProps {
+  position?: NotchPosition;
   activeMode: NotchMode;
   toast: NotchToast | null;
   focus: FocusTimerState;
@@ -21,6 +34,7 @@ export interface CompactPillProps {
 }
 
 export const CompactPill: React.FC<CompactPillProps> = ({
+  position = 'top',
   activeMode,
   toast,
   focus,
@@ -31,6 +45,7 @@ export const CompactPill: React.FC<CompactPillProps> = ({
 }) => {
   const handledTouchPointerDownRef = useRef(false);
   const [brokenPosterUrl, setBrokenPosterUrl] = useState<string | null>(null);
+  const isSide = position === 'left' || position === 'right';
 
   const activeHotkey =
     activeMode === 1
@@ -98,6 +113,136 @@ export const CompactPill: React.FC<CompactPillProps> = ({
     }
     onExpand({ stickyUntilOutsideClick: true, source: 'click' });
   };
+
+  if (isSide) {
+    const [timerMins, timerSecs] = timerLabel.split(':');
+    const activeModeIcon = MODE_ICONS[activeMode];
+
+    return (
+      <button
+        type="button"
+        className={`compact-pill is-vertical${showDualLayout ? ' is-dual' : ''}${
+          tutorialHighlight ? ' is-tutorial-highlight' : ''
+        }`}
+        data-position={position}
+        onPointerDown={handlePointerDown}
+        onClick={handleClick}
+        title={tooltipText}
+        aria-label={ariaLabel}
+      >
+        {toast ? (
+          <span className="compact-v-stack is-toast-state">
+            <img
+              src={nookMascotIcon}
+              alt="Nook"
+              className="compact-v-mascot"
+              draggable={false}
+            />
+            <span className={`compact-v-toast-pill tone-${toast.tone}`}>
+              <span className={`compact-mode-dot tone-${toast.tone}`} aria-hidden="true" />
+              <span className="compact-v-toast-text">{toast.message}</span>
+            </span>
+          </span>
+        ) : showDualLayout ? (
+          <span className="compact-v-dual">
+            <span className="compact-v-dual-media">
+              {hasPoster ? (
+                <img
+                  src={posterUrl}
+                  alt=""
+                  className="compact-v-poster"
+                  onError={() => setBrokenPosterUrl(posterUrl ?? null)}
+                  draggable={false}
+                />
+              ) : (
+                <img
+                  src={nookMascotIcon}
+                  alt="Nook"
+                  className="compact-v-mascot"
+                  draggable={false}
+                />
+              )}
+              <span className="eq-bars" aria-hidden="true">
+                <span className="eq-bar" />
+                <span className="eq-bar" />
+                <span className="eq-bar" />
+              </span>
+            </span>
+
+            <span className="compact-v-divider" aria-hidden="true" />
+
+            <span className={`compact-v-timer phase-${focus.phase}`}>
+              <span className="compact-v-timer-min">{timerMins}</span>
+              <span className="compact-v-timer-sec">{timerSecs}</span>
+            </span>
+          </span>
+        ) : isFocusRunning ? (
+          <span className="compact-v-stack">
+            <img
+              src={nookMascotIcon}
+              alt="Nook"
+              className="compact-v-mascot"
+              draggable={false}
+            />
+            <span className={`compact-mode-dot tone-${dotTone}`} aria-hidden="true" />
+            <span className={`compact-v-timer phase-${focus.phase}`}>
+              <span className="compact-v-timer-min">{timerMins}</span>
+              <span className="compact-v-timer-sec">{timerSecs}</span>
+            </span>
+          </span>
+        ) : isMediaPlaying ? (
+          <span className="compact-v-stack">
+            {hasPoster ? (
+              <img
+                src={posterUrl}
+                alt=""
+                className="compact-v-poster"
+                onError={() => setBrokenPosterUrl(posterUrl ?? null)}
+                draggable={false}
+              />
+            ) : (
+              <img
+                src={nookMascotIcon}
+                alt="Nook"
+                className="compact-v-mascot"
+                draggable={false}
+              />
+            )}
+            <span className="eq-bars" aria-hidden="true">
+              <span className="eq-bar" />
+              <span className="eq-bar" />
+              <span className="eq-bar" />
+            </span>
+            <img
+              src={activeModeIcon}
+              alt=""
+              className="compact-v-mode-icon"
+              draggable={false}
+            />
+          </span>
+        ) : (
+          <span className="compact-v-stack is-resting">
+            <img
+              src={nookMascotIcon}
+              alt="Nook"
+              className="compact-v-mascot"
+              draggable={false}
+            />
+            <span className="compact-v-mid-indicator">
+              <span className={`compact-mode-dot tone-${dotTone}`} aria-hidden="true" />
+              <span className="compact-v-grip" aria-hidden="true" />
+            </span>
+            <img
+              src={activeModeIcon}
+              alt=""
+              className="compact-v-mode-icon"
+              draggable={false}
+            />
+          </span>
+        )}
+      </button>
+    );
+  }
 
   return (
     <button

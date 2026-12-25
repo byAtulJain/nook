@@ -17,12 +17,14 @@ import type {
   NookStateSnapshot,
   NotchExpandOptions,
   NotchMode,
+  NotchPosition,
   NotchRuntimeState,
   OpenWindowInfo,
   PinnedApp,
   TodoTask,
   TutorialState,
   TutorialStepId,
+  UpdateState,
 } from './types';
 
 export const IPC_CHANNELS = {
@@ -31,6 +33,7 @@ export const IPC_CHANNELS = {
 
   // Notch shell & visibility
   NOTCH_SET_MODE: 'nook:notch:set-mode',
+  NOTCH_SET_POSITION: 'nook:notch:set-position',
   NOTCH_SET_EXPANDED: 'nook:notch:set-expanded',
   NOTCH_SET_PINNED_OPEN: 'nook:notch:set-pinned-open',
   NOTCH_TOGGLE_VISIBILITY: 'nook:notch:toggle-visibility',
@@ -96,6 +99,13 @@ export const IPC_CHANNELS = {
   TUTORIAL_FINISH: 'nook:tutorial:finish',
   TUTORIAL_SKIP: 'nook:tutorial:skip',
 
+  // Microsoft Store Updates
+  UPDATE_GET: 'nook:update:get',
+  UPDATE_CHECK: 'nook:update:check',
+  UPDATE_OPEN_STORE: 'nook:update:open-store',
+  UPDATE_DISMISS: 'nook:update:dismiss',
+  UPDATE_CHANGED: 'nook:update:changed',
+
   // Settings & System
   SETTINGS_GET: 'nook:settings:get',
   SETTINGS_UPDATE: 'nook:settings:update',
@@ -153,6 +163,7 @@ export interface NookApi {
 
   // Notch shell
   setMode(mode: NotchMode): Promise<NotchRuntimeState>;
+  setPosition(position: NotchPosition): Promise<NotchRuntimeState>;
   setExpanded(expanded: boolean, options?: NotchExpandOptions): Promise<NotchRuntimeState>;
   setPinnedOpen(pinnedOpen: boolean): Promise<NotchRuntimeState>;
   toggleVisibility(): Promise<NotchRuntimeState>;
@@ -218,6 +229,12 @@ export interface NookApi {
   finishTutorial(): Promise<TutorialState>;
   skipTutorial(): Promise<TutorialState>;
 
+  // Microsoft Store Updates
+  getUpdateState(): Promise<UpdateState>;
+  checkForUpdates(): Promise<UpdateState>;
+  openStoreUpdate(): Promise<ActionResult>;
+  dismissUpdate(): Promise<UpdateState>;
+
   // Settings & System
   getSettings(): Promise<NookSettings>;
   updateSettings(patch: NookSettingsPatch): Promise<NookSettings>;
@@ -243,6 +260,7 @@ export interface NookApi {
   onCaptureSession(listener: (session: CaptureSessionPayload) => void): Unsubscribe;
   onDashboardTab(listener: (tab: DashboardTab) => void): Unsubscribe;
   onTutorialChanged(listener: (state: TutorialState) => void): Unsubscribe;
+  onUpdateChanged(listener: (state: UpdateState) => void): Unsubscribe;
 }
 
 declare global {

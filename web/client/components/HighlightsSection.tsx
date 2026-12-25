@@ -25,7 +25,7 @@ export const HighlightsSection: React.FC = () => {
           <article className="pillar-card">
             <h3 className="pillar-title">Instant paste</h3>
             <p className="pillar-copy">
-              Hold <span className="mono">Alt+Shift</span> and tap 1, 2, or 3 to paste your
+              Hold <span className="mono">Alt</span> and tap 1, 2, or 3 to paste your
               last three copies anywhere.
             </p>
 

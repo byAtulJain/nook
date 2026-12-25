@@ -35,7 +35,7 @@ Nook Notch runs entirely in standard user space (**no administrator privileges /
 
 ### 1. Global Hotkeys (`WH_KEYBOARD_LL`)
 - **Source**: `native/nook-bridge/KeyboardHook.cs`
-- **Purpose**: Detects user-configured global shortcut chords (`Ctrl+Alt` to toggle the notch, `Alt+1/2/3/4` to switch modes, and `Alt+Shift+1/2/3` to quick-paste top Clipboard Vault slots).
+- **Purpose**: Detects user-configured global shortcut chords (`Ctrl+Alt` to toggle the notch, `Ctrl+Alt+1/2/3/4` to switch modes, `Alt+1/2/3` to quick-paste top Clipboard Vault slots, and `Ctrl+Alt+Left/Up/Right` to dock the notch to screen edges).
 - **Privacy guarantee**: Only key-state transitions matching configured hotkey chords are acted upon. Keystrokes are **never** logged, stored on disk, or sent over any network. Global hotkeys can be paused at any time from the Dashboard or System Tray.
 
 ### 2. Outside-Click Collapse (`WH_MOUSE_LL`)

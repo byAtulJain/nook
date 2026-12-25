@@ -8,8 +8,16 @@ import {
   EXPANDED_OVERLAY_REGION,
   HOTKEY_PREVIEW_COLLAPSE_MS,
   HOVER_EXPAND_DELAY_MS,
+  LEFT_COMPACT_DUAL_OVERLAY_REGION,
+  LEFT_COMPACT_OVERLAY_REGION,
+  LEFT_EXPANDED_OVERLAY_REGION,
   NotchWindowController,
   POST_SHOW_RESYNC_DELAY_MS,
+  RIGHT_COMPACT_DUAL_OVERLAY_REGION,
+  RIGHT_COMPACT_OVERLAY_REGION,
+  RIGHT_EXPANDED_OVERLAY_REGION,
+  getCompactOverlayRegion,
+  getExpandedOverlayRegion,
   parseNativeWindowHandle,
   type NotchElectronAdapter,
   type NotchOverlayBridge,
@@ -28,6 +36,7 @@ class FakeBrowserWindow extends EventEmitter {
   private bounds: Rectangle;
   private destroyed = false;
   private visible = false;
+  private resizable: boolean;
   private focusable: boolean;
   private focused = false;
   private hwndBuf: Buffer;
@@ -44,6 +53,10 @@ class FakeBrowserWindow extends EventEmitter {
   readonly setMenuBarVisibility = vi.fn();
   readonly loadURL = vi.fn(() => Promise.resolve());
   readonly loadFile = vi.fn(() => Promise.resolve());
+  readonly setResizable = vi.fn((resizable: boolean) => {
+    this.callOrder.push(`win.setResizable(${resizable})`);
+    this.resizable = resizable;
+  });
   readonly setFocusable = vi.fn((focusable: boolean) => {
     this.callOrder.push(`win.setFocusable(${focusable})`);
     this.focusable = focusable;
@@ -59,6 +72,7 @@ class FakeBrowserWindow extends EventEmitter {
     }
   });
   readonly setBounds = vi.fn((rect: Rectangle) => {
+    this.callOrder.push(`win.setBounds(${rect.x},${rect.y},${rect.width}x${rect.height})`);
     this.bounds = { ...rect };
   });
   readonly showInactive = vi.fn(() => {
@@ -82,6 +96,7 @@ class FakeBrowserWindow extends EventEmitter {
   ) {
     super();
     this.options = options;
+    this.resizable = options.resizable !== false;
     this.focusable = options.focusable !== false;
     this.callOrder = callOrder;
     this.bounds = {
@@ -99,6 +114,10 @@ class FakeBrowserWindow extends EventEmitter {
 
   isVisible(): boolean {
     return this.visible;
+  }
+
+  isResizable(): boolean {
+    return this.resizable;
   }
 
   isFocusable(): boolean {
@@ -510,7 +529,7 @@ describe('NotchWindowController', () => {
     h.controller.create();
     h.getWindow().emit('ready-to-show');
 
-    // Cursor far away -> Alt+2 opens for 3.5s
+    // Cursor far away -> Ctrl+Alt+2 opens for 3.5s
     h.setCursor(100, 700);
     h.controller.switchModeFromHotkey(2);
     expect(h.controller.getRuntimeState().expanded).toBe(true);
@@ -522,7 +541,7 @@ describe('NotchWindowController', () => {
     vi.advanceTimersByTime(150);
     expect(h.controller.getRuntimeState().expanded).toBe(false);
 
-    // Alt+3 followed by moving mouse into notch keeps it open indefinitely while inside
+    // Ctrl+Alt+3 followed by moving mouse into notch keeps it open indefinitely while inside
     h.controller.switchModeFromHotkey(3);
     expect(h.controller.getRuntimeState().expanded).toBe(true);
     h.setCursor(960, 120);
@@ -796,6 +815,7 @@ describe('NotchWindowController', () => {
       height: 34,
       radius: 18,
       topFlat: true,
+      flatEdge: 'top',
     });
     expect(h.controller.getRuntimeState().compactWide).toBe(false);
 
@@ -1155,5 +1175,341 @@ describe('NotchWindowController', () => {
     const destroyIdx = h.callOrder.indexOf('win.destroy');
     expect(focusOffIdx).toBeGreaterThanOrEqual(0);
     expect(destroyIdx).toBeGreaterThan(focusOffIdx);
+  });
+
+  it('exposes exact position-aware OverlayRegionRects with flatEdge for top, left, and right edges', () => {
+    expect(COMPACT_OVERLAY_REGION).toEqual({
+      x: 202,
+      y: 0,
+      width: 236,
+      height: 34,
+      radius: 18,
+      topFlat: true,
+      flatEdge: 'top',
+    });
+    expect(COMPACT_DUAL_OVERLAY_REGION).toEqual({
+      x: 128,
+      y: 0,
+      width: 384,
+      height: 34,
+      radius: 18,
+      topFlat: true,
+      flatEdge: 'top',
+    });
+    expect(EXPANDED_OVERLAY_REGION).toEqual({
+      x: 28,
+      y: 0,
+      width: 584,
+      height: 288,
+      radius: 24,
+      topFlat: true,
+      flatEdge: 'top',
+    });
+
+    expect(LEFT_COMPACT_OVERLAY_REGION).toEqual({
+      x: 0,
+      y: 212,
+      width: 40,
+      height: 156,
+      radius: 18,
+      topFlat: false,
+      flatEdge: 'left',
+    });
+    expect(LEFT_COMPACT_DUAL_OVERLAY_REGION).toEqual({
+      x: 0,
+      y: 176,
+      width: 44,
+      height: 228,
+      radius: 18,
+      topFlat: false,
+      flatEdge: 'left',
+    });
+    expect(LEFT_EXPANDED_OVERLAY_REGION).toEqual({
+      x: 0,
+      y: 26,
+      width: 336,
+      height: 528,
+      radius: 22,
+      topFlat: false,
+      flatEdge: 'left',
+    });
+
+    expect(RIGHT_COMPACT_OVERLAY_REGION).toEqual({
+      x: 340,
+      y: 212,
+      width: 40,
+      height: 156,
+      radius: 18,
+      topFlat: false,
+      flatEdge: 'right',
+    });
+    expect(RIGHT_COMPACT_DUAL_OVERLAY_REGION).toEqual({
+      x: 336,
+      y: 176,
+      width: 44,
+      height: 228,
+      radius: 18,
+      topFlat: false,
+      flatEdge: 'right',
+    });
+    expect(RIGHT_EXPANDED_OVERLAY_REGION).toEqual({
+      x: 44,
+      y: 26,
+      width: 336,
+      height: 528,
+      radius: 22,
+      topFlat: false,
+      flatEdge: 'right',
+    });
+
+    expect(getCompactOverlayRegion('top', false)).toEqual(COMPACT_OVERLAY_REGION);
+    expect(getCompactOverlayRegion('top', true)).toEqual(COMPACT_DUAL_OVERLAY_REGION);
+    expect(getCompactOverlayRegion('left', false)).toEqual(LEFT_COMPACT_OVERLAY_REGION);
+    expect(getCompactOverlayRegion('left', true)).toEqual(LEFT_COMPACT_DUAL_OVERLAY_REGION);
+    expect(getCompactOverlayRegion('right', false)).toEqual(RIGHT_COMPACT_OVERLAY_REGION);
+    expect(getCompactOverlayRegion('right', true)).toEqual(RIGHT_COMPACT_DUAL_OVERLAY_REGION);
+
+    expect(getExpandedOverlayRegion('top')).toEqual(EXPANDED_OVERLAY_REGION);
+    expect(getExpandedOverlayRegion('left')).toEqual(LEFT_EXPANDED_OVERLAY_REGION);
+    expect(getExpandedOverlayRegion('right')).toEqual(RIGHT_EXPANDED_OVERLAY_REGION);
+  });
+
+  it('computes accurate Top, Left, and Right window bounds on standard and HiDPI/offset displays using workArea centering', () => {
+    const standardDisplay = makeDisplay({
+      bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+      workArea: { x: 0, y: 0, width: 1920, height: 1040 },
+      scaleFactor: 1,
+    });
+    const h = createHarness({
+      platform: 'win32',
+      display: standardDisplay,
+      settings: { position: 'left' },
+    });
+
+    expect(h.controller.getRuntimeState().position).toBe('left');
+    h.controller.create();
+    const win = h.getWindow();
+    // Initial left bounds: 380x580 vertically centered in workArea (0 + (1040-580)/2 = 230)
+    expect(win.getBounds()).toEqual({ x: 0, y: 230, width: 380, height: 580 });
+
+    win.emit('ready-to-show');
+    expect(h.bridge.configureOverlayWindow).toHaveBeenCalledWith({
+      hwnd: '9241918',
+      region: LEFT_COMPACT_OVERLAY_REGION,
+    });
+
+    // Switch to right on standard display: x = 1920 - 380 = 1540, y = 230
+    h.controller.setPosition('right');
+    expect(win.getBounds()).toEqual({ x: 1540, y: 230, width: 380, height: 580 });
+
+    // Switch to top on standard display: 640x360 centered horizontally at y = 0
+    h.controller.setPosition('top');
+    expect(win.getBounds()).toEqual({ x: 640, y: 0, width: 640, height: 360 });
+
+    // HiDPI offset secondary monitor (2560x1440 at 150%, origin x=1920, y=100, taskbar bottom 40px)
+    h.setDisplay(
+      makeDisplay({
+        id: 2,
+        bounds: { x: 1920, y: 100, width: 2560, height: 1440 },
+        workArea: { x: 1920, y: 100, width: 2560, height: 1400 },
+        scaleFactor: 1.5,
+      })
+    );
+    h.emitDisplayMetricsChanged();
+    expect(win.getBounds()).toEqual({ x: 2880, y: 100, width: 640, height: 360 });
+
+    h.controller.setPosition('left');
+    // y = 100 + (1400 - 580) / 2 = 510
+    expect(win.getBounds()).toEqual({ x: 1920, y: 510, width: 380, height: 580 });
+
+    h.controller.setPosition('right');
+    // x = 1920 + 2560 - 380 = 4100, y = 510
+    expect(win.getBounds()).toEqual({ x: 4100, y: 510, width: 380, height: 580 });
+
+    h.controller.dispose();
+  });
+
+  it('toggles setResizable(true)->setBounds->setResizable(false) on top<->side transitions, resyncs Win32 overlay, shows toast, and wakes hidden Notch', () => {
+    const h = createHarness({ platform: 'win32' });
+    h.controller.create();
+    const win = h.getWindow();
+    win.emit('ready-to-show');
+
+    h.callOrder.length = 0;
+    h.bridge.configureOverlayWindow.mockClear();
+    h.bridge.setWatchOutsideRect.mockClear();
+    win.setResizable.mockClear();
+
+    // Top (640x360) -> Left (380x580): size changes, MUST wrap setBounds with setResizable(true/false)
+    const leftState = h.controller.setPosition('left', { showToast: true });
+    expect(leftState.position).toBe('left');
+    expect(leftState.toast?.message).toBe('Docked Left');
+    expect(win.isResizable()).toBe(false);
+    expect(h.callOrder).toEqual([
+      'win.setResizable(true)',
+      'win.setBounds(0,230,380x580)',
+      'win.setResizable(false)',
+    ]);
+    expect(h.bridge.configureOverlayWindow).toHaveBeenCalledTimes(1);
+    expect(h.bridge.configureOverlayWindow).toHaveBeenCalledWith({
+      hwnd: '9241918',
+      region: LEFT_COMPACT_OVERLAY_REGION,
+    });
+
+    // 120ms post-show resync fires cleanly after edge switch
+    vi.advanceTimersByTime(POST_SHOW_RESYNC_DELAY_MS + 10);
+    expect(h.bridge.configureOverlayWindow).toHaveBeenCalledTimes(2);
+
+    // Left (380x580) -> Right (380x580): same size, must NOT toggle setResizable unnecessarily
+    h.callOrder.length = 0;
+    win.setResizable.mockClear();
+    h.bridge.configureOverlayWindow.mockClear();
+    const rightState = h.controller.setPosition('right', { showToast: true });
+    expect(rightState.position).toBe('right');
+    expect(rightState.toast?.message).toBe('Docked Right');
+    expect(win.setResizable).not.toHaveBeenCalled();
+    expect(h.callOrder).toEqual(['win.setBounds(1540,230,380x580)']);
+    expect(h.bridge.configureOverlayWindow).toHaveBeenCalledWith({
+      hwnd: '9241918',
+      region: RIGHT_COMPACT_OVERLAY_REGION,
+    });
+
+    // Right (380x580) -> Top (640x360): size changes back, wraps with setResizable(true/false)
+    h.callOrder.length = 0;
+    win.setResizable.mockClear();
+    h.bridge.configureOverlayWindow.mockClear();
+    const topState = h.controller.setPosition('top', { showToast: true });
+    expect(topState.position).toBe('top');
+    expect(topState.toast?.message).toBe('Docked Top');
+    expect(win.isResizable()).toBe(false);
+    expect(h.callOrder).toEqual([
+      'win.setResizable(true)',
+      'win.setBounds(640,0,640x360)',
+      'win.setResizable(false)',
+    ]);
+    expect(h.bridge.configureOverlayWindow).toHaveBeenCalledWith({
+      hwnd: '9241918',
+      region: COMPACT_OVERLAY_REGION,
+    });
+
+    // Switching edge while Notch is hidden brings Notch visible cleanly at the new edge!
+    h.controller.setVisible(false);
+    expect(win.isVisible()).toBe(false);
+    win.showInactive.mockClear();
+    h.bridge.configureOverlayWindow.mockClear();
+
+    const wokenState = h.controller.setPosition('left', { showToast: true });
+    expect(wokenState.visible).toBe(true);
+    expect(wokenState.position).toBe('left');
+    expect(wokenState.toast?.message).toBe('Docked Left');
+    expect(win.isVisible()).toBe(true);
+    expect(win.showInactive).toHaveBeenCalledTimes(1);
+    expect(h.bridge.configureOverlayWindow).toHaveBeenCalledWith({
+      hwnd: '9241918',
+      region: LEFT_COMPACT_OVERLAY_REGION,
+    });
+
+    h.controller.dispose();
+  });
+
+  it('performs accurate cursor hover-expand and hover-collapse hit-testing on Left and Right screen edges', () => {
+    const h = createHarness({
+      platform: 'win32',
+      settings: { hoverExpandEnabled: true, hoverCollapseDelayMs: 200 },
+    });
+    h.controller.create();
+    h.getWindow().emit('ready-to-show');
+
+    // --- LEFT EDGE ---
+    // Display 1920x1080, workArea 1920x1040 -> window bounds { x:0, y:230, w:380, h:580 }
+    // Left compact pill screen rect: x=[0..40], y=[442..598] (padded: x=[-2..46], y=[436..604])
+    // Left expanded screen rect: x=[0..336], y=[256..784] (halo +16px: x=[-2..352], y=[240..800])
+    h.controller.setPosition('left');
+    h.bridge.setOverlayHitRect.mockClear();
+
+    // Top-center cursor must NOT expand Left-docked Notch
+    h.setCursor(960, 12);
+    vi.advanceTimersByTime(40 + HOVER_EXPAND_DELAY_MS + 50);
+    expect(h.controller.getRuntimeState().expanded).toBe(false);
+
+    // Flush left edge x=0, vertical center y=520 -> hover-expands cleanly!
+    h.setCursor(0, 520);
+    vi.advanceTimersByTime(40 + HOVER_EXPAND_DELAY_MS);
+    expect(h.controller.getRuntimeState().expanded).toBe(true);
+    expect(h.bridge.setOverlayHitRect).toHaveBeenCalledWith({
+      hwnd: '9241918',
+      ...LEFT_EXPANDED_OVERLAY_REGION,
+    });
+
+    // Cursor inside +16px halo of left expanded drawer (x=350, y=795) stays open
+    h.setCursor(350, 795);
+    vi.advanceTimersByTime(500);
+    expect(h.controller.getRuntimeState().expanded).toBe(true);
+
+    // Cursor moves outside left expanded drawer (x=500, y=520) -> collapses after 200ms
+    h.bridge.setOverlayHitRect.mockClear();
+    h.setCursor(500, 520);
+    vi.advanceTimersByTime(260);
+    expect(h.controller.getRuntimeState().expanded).toBe(false);
+    vi.advanceTimersByTime(COLLAPSE_REGION_DELAY_MS + 20);
+    expect(h.bridge.setOverlayHitRect).toHaveBeenCalledWith({
+      hwnd: '9241918',
+      ...LEFT_COMPACT_OVERLAY_REGION,
+    });
+
+    // Dual compact on Left edge widens height to 228px (y=[406..634], pad [400..640])
+    h.bridge.setOverlayHitRect.mockClear();
+    h.controller.setCompactWide(true);
+    expect(h.bridge.setOverlayHitRect).toHaveBeenCalledWith({
+      hwnd: '9241918',
+      ...LEFT_COMPACT_DUAL_OVERLAY_REGION,
+    });
+    // Point y=412 is inside dual compact [400..640] (was outside single compact [436..604])
+    h.setCursor(20, 412);
+    vi.advanceTimersByTime(40 + HOVER_EXPAND_DELAY_MS);
+    expect(h.controller.getRuntimeState().expanded).toBe(true);
+    h.controller.setExpanded(false);
+    h.controller.setCompactWide(false);
+    h.setCursor(500, 520);
+    vi.advanceTimersByTime(COLLAPSE_REGION_DELAY_MS + 20);
+
+    // --- RIGHT EDGE ---
+    // Display 1920x1080, workArea 1920x1040 -> window bounds { x:1540, y:230, w:380, h:580 }
+    // Right compact pill screen rect: x=[1880..1920], y=[442..598] (padded: x=[1874..1922], y=[436..604])
+    // Right expanded screen rect: x=[1584..1920], y=[256..784] (halo +16px: x=[1568..1922], y=[240..800])
+    h.controller.setPosition('right');
+    h.bridge.setOverlayHitRect.mockClear();
+
+    // Left edge cursor must NOT expand Right-docked Notch
+    h.setCursor(10, 520);
+    vi.advanceTimersByTime(40 + HOVER_EXPAND_DELAY_MS + 50);
+    expect(h.controller.getRuntimeState().expanded).toBe(false);
+
+    // Flush right edge x=1919, vertical center y=520 -> hover-expands cleanly!
+    h.setCursor(1919, 520);
+    vi.advanceTimersByTime(40 + HOVER_EXPAND_DELAY_MS);
+    expect(h.controller.getRuntimeState().expanded).toBe(true);
+    expect(h.bridge.setOverlayHitRect).toHaveBeenCalledWith({
+      hwnd: '9241918',
+      ...RIGHT_EXPANDED_OVERLAY_REGION,
+    });
+
+    // Cursor inside +16px halo on open left side of right drawer (x=1572, y=245) stays open
+    h.setCursor(1572, 245);
+    vi.advanceTimersByTime(500);
+    expect(h.controller.getRuntimeState().expanded).toBe(true);
+
+    // Cursor moves outside right drawer (x=1400, y=520) -> collapses cleanly
+    h.bridge.setOverlayHitRect.mockClear();
+    h.setCursor(1400, 520);
+    vi.advanceTimersByTime(260);
+    expect(h.controller.getRuntimeState().expanded).toBe(false);
+    vi.advanceTimersByTime(COLLAPSE_REGION_DELAY_MS + 20);
+    expect(h.bridge.setOverlayHitRect).toHaveBeenCalledWith({
+      hwnd: '9241918',
+      ...RIGHT_COMPACT_OVERLAY_REGION,
+    });
+
+    h.controller.dispose();
   });
 });

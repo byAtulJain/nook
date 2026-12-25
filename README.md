@@ -19,7 +19,7 @@
 
 ---
 
-**Nook Notch** sits cleanly at the top center of your chosen monitor (`screen-saver` z-order), passes mouse clicks straight through everywhere outside its pill, expands smoothly on hover or hotkey, and stays 100% local on your machine. When Focus Timer and Media Playback run together, the compact pill widens smoothly to a **384px dual-activity bar** showing live album art alongside your Pomodoro countdown.
+**Nook Notch** docks cleanly at the **top, left, or right edge** of your chosen monitor (`screen-saver` z-order), passes mouse clicks straight through everywhere outside its pill, expands smoothly on hover or hotkey, and stays 100% local on your machine. When Focus Timer and Media Playback run together, the compact pill widens smoothly to a **384px dual-activity bar** showing live album art alongside your Pomodoro countdown.
 
 <p align="center">
   <img src="docs/images/notch-dual-pill.png" alt="Nook Notch widened 384px dual-activity compact pill showing live album artwork and Pomodoro focus timer" width="540" />
@@ -27,33 +27,37 @@
 
 ## Four Modes, One Compact Surface
 
-### Mode 1 — Clipboard Vault (`Alt+1`)
-Tracks copied text, URLs, code snippets, images (with thumbnails), and files locally. Deduplicates re-copied items, protects pinned snippets, displays numbered slots, and lets you paste the top three items directly from anywhere with `Alt+Shift+1`, `Alt+Shift+2`, and `Alt+Shift+3`.
+### Mode 1 — Clipboard Vault (`Ctrl+Alt+1`)
+Tracks copied text, URLs, code snippets, images (with thumbnails), and files locally. Deduplicates re-copied items, protects pinned snippets, displays numbered slots, and lets you paste the top three items directly from anywhere with effortless one-hand `Alt+1`, `Alt+2`, and `Alt+3`.
 
 <p align="center">
   <img src="docs/images/notch-mode1-clipboard.png" alt="Nook Notch Mode 1 Clipboard Vault with numbered quick-paste slots" width="620" />
 </p>
 
-### Mode 2 — Workspace & Capture (`Alt+2`)
+### Mode 2 — Workspace & Capture (`Ctrl+Alt+2`)
 Jump between open Windows applications, launch pinned apps or your quick folder, capture fullscreen or drag-to-snip region screenshots, and sample pixel-accurate colors with the built-in screen eyedropper.
 
 <p align="center">
   <img src="docs/images/notch-mode2-workspace.png" alt="Nook Notch Mode 2 Workspace and Capture tools" width="620" />
 </p>
 
-### Mode 3 — Focus & Media Hub (`Alt+3`)
+### Mode 3 — Focus & Media Hub (`Ctrl+Alt+3`)
 Built-in Pomodoro focus and break timer with native Windows notifications, live album art posters and transport controls via Windows SMTC, master volume slider, speaker and microphone mute toggles, and one-click workstation lock.
 
 <p align="center">
   <img src="docs/images/notch-mode3-focus.png" alt="Nook Notch Mode 3 Focus and Media Hub with live album artwork" width="620" />
 </p>
 
-### Mode 4 — Tasks Checklist (`Alt+4`)
+### Mode 4 — Tasks Checklist (`Ctrl+Alt+4`)
 Capture, check off, and manage quick to-do items right inside the existing notch layout—zero extra window footprint, persisted locally across restarts and synced live with the Dashboard.
 
 <p align="center">
   <img src="docs/images/notch-mode4-tasks.png" alt="Nook Notch Mode 4 Tasks Checklist inside the notch" width="620" />
 </p>
+
+### 3-Way Edge Docking & In-App Microsoft Store Updates
+- **3-Way Edge Docking**: Snap the Notch horizontally to the **Top** center (`Ctrl+Alt+Up`) or vertically along the **Left** (`Ctrl+Alt+Left`) or **Right** (`Ctrl+Alt+Right`) edge of your display, switchable from global hotkeys, the Notch header, the Dashboard, or the System Tray.
+- **In-App Microsoft Store Updates**: Packaged Microsoft Store installations check for updates automatically using native Windows Store APIs (`Windows.Services.Store.StoreContext`) and surface a quiet update pill in the Notch, Dashboard, and System Tray — with manual **Check for Updates** available anytime in **Dashboard → Preferences**.
 
 ### Companion Dashboard & System Tray
 Open the 1080×720 Dashboard from the notch or System Tray to search the full Clipboard Vault, manage tasks, preview the notch live, switch between **Alabaster (Light)** and **Obsidian (Dark)** themes, pick your target monitor, and customize every shortcut.
@@ -70,13 +74,16 @@ First-time users are greeted with a lightweight 6-step hands-on tour anchored di
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl+Alt` | Show / hide the Notch |
-| `Alt+1` | Open Mode 1 — Clipboard Vault |
-| `Alt+2` | Open Mode 2 — Workspace & Capture |
-| `Alt+3` | Open Mode 3 — Focus & Media Hub |
-| `Alt+4` | Open Mode 4 — Tasks Checklist |
-| `Alt+Shift+1` | Paste Clipboard Vault slot `#1` |
-| `Alt+Shift+2` | Paste Clipboard Vault slot `#2` |
-| `Alt+Shift+3` | Paste Clipboard Vault slot `#3` |
+| `Alt+1` | Paste Clipboard Vault slot `#1` |
+| `Alt+2` | Paste Clipboard Vault slot `#2` |
+| `Alt+3` | Paste Clipboard Vault slot `#3` |
+| `Ctrl+Alt+1` | Open Mode 1 — Clipboard Vault |
+| `Ctrl+Alt+2` | Open Mode 2 — Workspace & Capture |
+| `Ctrl+Alt+3` | Open Mode 3 — Focus & Media Hub |
+| `Ctrl+Alt+4` | Open Mode 4 — Tasks Checklist |
+| `Ctrl+Alt+Left` | Dock Notch to Left screen edge |
+| `Ctrl+Alt+Up` | Dock Notch to Top screen edge |
+| `Ctrl+Alt+Right` | Dock Notch to Right screen edge |
 | `Esc` | Cancel active Region Snip or Eyedropper overlay |
 
 All hotkeys can be remapped or paused from **Dashboard → Shortcuts & Modes** or the System Tray menu.

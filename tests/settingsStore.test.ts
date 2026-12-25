@@ -3,7 +3,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsStore } from '../src/main/settingsStore';
-import { DEFAULT_HOTKEYS, DEFAULT_PINNED_APPS } from '../src/shared/defaults';
+import {
+  DEFAULT_HOTKEYS,
+  DEFAULT_PINNED_APPS,
+  HOTKEY_DEFAULTS_VERSION,
+} from '../src/shared/defaults';
 
 describe('SettingsStore', () => {
   let tmpDir: string;
@@ -28,9 +32,25 @@ describe('SettingsStore', () => {
 
     const settings = store.get();
     expect(settings.theme).toBe('light');
+    expect(settings.position).toBe('top');
     expect(settings.captureDir).toBe(defaultCaptureDir);
     expect(settings.quickFolderDir).toBe(defaultCaptureDir);
     expect(settings.hotkeys).toEqual(DEFAULT_HOTKEYS);
+    expect(settings.hotkeys).toEqual({
+      toggleChord: 'Ctrl+Alt',
+      mode1: 'Ctrl+Alt+1',
+      mode2: 'Ctrl+Alt+2',
+      mode3: 'Ctrl+Alt+3',
+      mode4: 'Ctrl+Alt+4',
+      paste1: 'Alt+1',
+      paste2: 'Alt+2',
+      paste3: 'Alt+3',
+      positionLeft: 'Ctrl+Alt+Left',
+      positionTop: 'Ctrl+Alt+Up',
+      positionRight: 'Ctrl+Alt+Right',
+      paused: false,
+    });
+    expect(settings.hotkeyDefaultsVersion).toBe(HOTKEY_DEFAULTS_VERSION);
     expect(settings.pinnedApps).toEqual(DEFAULT_PINNED_APPS);
     expect(settings.focusMinutes).toBe(25);
     expect(settings.breakMinutes).toBe(5);
@@ -117,6 +137,9 @@ describe('SettingsStore', () => {
       paste1: DEFAULT_HOTKEYS.paste1,
       paste2: DEFAULT_HOTKEYS.paste2,
       paste3: DEFAULT_HOTKEYS.paste3,
+      positionLeft: DEFAULT_HOTKEYS.positionLeft,
+      positionTop: DEFAULT_HOTKEYS.positionTop,
+      positionRight: DEFAULT_HOTKEYS.positionRight,
       paused: true,
     });
     expect(syncSpy).toHaveBeenCalledTimes(1);
@@ -154,7 +177,7 @@ describe('SettingsStore', () => {
     expect(fs.existsSync(customQuickDir)).toBe(true);
   });
 
-  it('migrates legacy settings.json without paste1..3 and persists custom paste shortcuts across reloads', () => {
+  it('migrates legacy settings.json without paste1..3 to v2 defaults and persists custom paste shortcuts across reloads', () => {
     fs.writeFileSync(
       settingsFilePath,
       JSON.stringify({
@@ -181,15 +204,19 @@ describe('SettingsStore', () => {
     expect(migrated.theme).toBe('dark');
     expect(migrated.autoPasteMode1).toBe(false);
     expect(migrated.focusMinutes).toBe(40);
+    expect(migrated.hotkeyDefaultsVersion).toBe(2);
     expect(migrated.hotkeys).toEqual({
       toggleChord: 'Ctrl+Alt',
-      mode1: 'Alt+1',
-      mode2: 'Alt+2',
-      mode3: 'Alt+3',
-      mode4: 'Alt+4',
-      paste1: 'Alt+Shift+1',
-      paste2: 'Alt+Shift+2',
-      paste3: 'Alt+Shift+3',
+      mode1: 'Ctrl+Alt+1',
+      mode2: 'Ctrl+Alt+2',
+      mode3: 'Ctrl+Alt+3',
+      mode4: 'Ctrl+Alt+4',
+      paste1: 'Alt+1',
+      paste2: 'Alt+2',
+      paste3: 'Alt+3',
+      positionLeft: 'Ctrl+Alt+Left',
+      positionTop: 'Ctrl+Alt+Up',
+      positionRight: 'Ctrl+Alt+Right',
       paused: false,
     });
 
@@ -218,23 +245,26 @@ describe('SettingsStore', () => {
     });
     expect(reloaded.get().hotkeys).toEqual({
       toggleChord: 'Ctrl+Alt',
-      mode1: 'Alt+1',
-      mode2: 'Alt+2',
-      mode3: 'Alt+3',
-      mode4: 'Alt+4',
+      mode1: 'Ctrl+Alt+1',
+      mode2: 'Ctrl+Alt+2',
+      mode3: 'Ctrl+Alt+3',
+      mode4: 'Ctrl+Alt+4',
       paste1: 'Alt+Numpad1',
       paste2: 'Ctrl+Shift+2',
       paste3: 'Alt+Shift+9',
+      positionLeft: 'Ctrl+Alt+Left',
+      positionTop: 'Ctrl+Alt+Up',
+      positionRight: 'Ctrl+Alt+Right',
       paused: false,
     });
 
     const reset = reloaded.reset();
-    expect(reset.hotkeys.paste1).toBe('Alt+Shift+1');
-    expect(reset.hotkeys.paste2).toBe('Alt+Shift+2');
-    expect(reset.hotkeys.paste3).toBe('Alt+Shift+3');
+    expect(reset.hotkeys.paste1).toBe('Alt+1');
+    expect(reset.hotkeys.paste2).toBe('Alt+2');
+    expect(reset.hotkeys.paste3).toBe('Alt+3');
   });
 
-  it('migrates existing settings.json without mode4 to Alt+4 and persists custom mode4 shortcuts', () => {
+  it('migrates existing settings.json without mode4 to Ctrl+Alt+4 and persists custom mode4 shortcuts', () => {
     fs.writeFileSync(
       settingsFilePath,
       JSON.stringify({
@@ -257,7 +287,7 @@ describe('SettingsStore', () => {
       filePath: settingsFilePath,
       defaultCaptureDir,
     });
-    expect(store.get().hotkeys.mode4).toBe('Alt+4');
+    expect(store.get().hotkeys.mode4).toBe('Ctrl+Alt+4');
 
     const updated = store.update({
       hotkeys: {
@@ -281,7 +311,156 @@ describe('SettingsStore', () => {
     expect(reloaded.get().hotkeys.mode4).toBe('Alt+Shift+4');
 
     const reset = reloaded.reset();
-    expect(reset.hotkeys.mode4).toBe('Alt+4');
+    expect(reset.hotkeys.mode4).toBe('Ctrl+Alt+4');
+  });
+
+  it('migrates untouched v1 settings.json (Alt+1..4 / Alt+Shift+1..3) to v2 defaults and persists hotkeyDefaultsVersion=2', () => {
+    fs.writeFileSync(
+      settingsFilePath,
+      JSON.stringify({
+        theme: 'dark',
+        position: 'right',
+        hotkeys: {
+          toggleChord: 'Ctrl+Alt',
+          mode1: 'Alt+1',
+          mode2: 'Alt+2',
+          mode3: 'Alt+3',
+          mode4: 'Alt+4',
+          paste1: 'Alt+Shift+1',
+          paste2: 'Alt+Shift+2',
+          paste3: 'Alt+Shift+3',
+          positionLeft: 'Ctrl+Alt+Left',
+          positionTop: 'Ctrl+Alt+Up',
+          positionRight: 'Ctrl+Alt+Right',
+          paused: false,
+        },
+      }),
+      'utf8'
+    );
+
+    const store = new SettingsStore({
+      filePath: settingsFilePath,
+      defaultCaptureDir,
+    });
+
+    const migrated = store.get();
+    expect(migrated.hotkeyDefaultsVersion).toBe(2);
+    expect(migrated.theme).toBe('dark');
+    expect(migrated.position).toBe('right');
+    expect(migrated.hotkeys).toEqual({
+      toggleChord: 'Ctrl+Alt',
+      mode1: 'Ctrl+Alt+1',
+      mode2: 'Ctrl+Alt+2',
+      mode3: 'Ctrl+Alt+3',
+      mode4: 'Ctrl+Alt+4',
+      paste1: 'Alt+1',
+      paste2: 'Alt+2',
+      paste3: 'Alt+3',
+      positionLeft: 'Ctrl+Alt+Left',
+      positionTop: 'Ctrl+Alt+Up',
+      positionRight: 'Ctrl+Alt+Right',
+      paused: false,
+    });
+
+    // Verify migration was persisted immediately to settings.json on disk
+    const persistedOnDisk = JSON.parse(fs.readFileSync(settingsFilePath, 'utf8')) as {
+      hotkeyDefaultsVersion?: number;
+      hotkeys?: Record<string, unknown>;
+    };
+    expect(persistedOnDisk.hotkeyDefaultsVersion).toBe(2);
+    expect(persistedOnDisk.hotkeys?.mode1).toBe('Ctrl+Alt+1');
+    expect(persistedOnDisk.hotkeys?.mode4).toBe('Ctrl+Alt+4');
+    expect(persistedOnDisk.hotkeys?.paste1).toBe('Alt+1');
+    expect(persistedOnDisk.hotkeys?.paste3).toBe('Alt+3');
+  });
+
+  it('preserves customized v1 settings.json hotkeys untouched and marks hotkeyDefaultsVersion=2', () => {
+    fs.writeFileSync(
+      settingsFilePath,
+      JSON.stringify({
+        theme: 'light',
+        hotkeys: {
+          toggleChord: 'Ctrl+Alt',
+          mode1: 'Alt+1',
+          mode2: 'Alt+2',
+          mode3: 'Alt+3',
+          mode4: 'Alt+4',
+          paste1: 'Alt+Q',
+          paste2: 'Alt+Shift+2',
+          paste3: 'Alt+Shift+3',
+          positionLeft: 'Ctrl+Alt+Left',
+          positionTop: 'Ctrl+Alt+Up',
+          positionRight: 'Ctrl+Alt+Right',
+          paused: false,
+        },
+      }),
+      'utf8'
+    );
+
+    const store = new SettingsStore({
+      filePath: settingsFilePath,
+      defaultCaptureDir,
+    });
+
+    const loaded = store.get();
+    expect(loaded.hotkeyDefaultsVersion).toBe(2);
+    expect(loaded.hotkeys).toEqual({
+      toggleChord: 'Ctrl+Alt',
+      mode1: 'Alt+1',
+      mode2: 'Alt+2',
+      mode3: 'Alt+3',
+      mode4: 'Alt+4',
+      paste1: 'Alt+Q',
+      paste2: 'Alt+Shift+2',
+      paste3: 'Alt+Shift+3',
+      positionLeft: 'Ctrl+Alt+Left',
+      positionTop: 'Ctrl+Alt+Up',
+      positionRight: 'Ctrl+Alt+Right',
+      paused: false,
+    });
+
+    // Verify disk file records hotkeyDefaultsVersion=2 while keeping custom hotkeys intact
+    const persistedOnDisk = JSON.parse(fs.readFileSync(settingsFilePath, 'utf8')) as {
+      hotkeyDefaultsVersion?: number;
+      hotkeys?: Record<string, unknown>;
+    };
+    expect(persistedOnDisk.hotkeyDefaultsVersion).toBe(2);
+    expect(persistedOnDisk.hotkeys?.paste1).toBe('Alt+Q');
+    expect(persistedOnDisk.hotkeys?.mode1).toBe('Alt+1');
+  });
+
+  it('does not re-migrate v2 settings.json even if user intentionally sets old v1 combos', () => {
+    fs.writeFileSync(
+      settingsFilePath,
+      JSON.stringify({
+        hotkeyDefaultsVersion: 2,
+        hotkeys: {
+          toggleChord: 'Ctrl+Alt',
+          mode1: 'Alt+1',
+          mode2: 'Alt+2',
+          mode3: 'Alt+3',
+          mode4: 'Alt+4',
+          paste1: 'Alt+Shift+1',
+          paste2: 'Alt+Shift+2',
+          paste3: 'Alt+Shift+3',
+          positionLeft: 'Ctrl+Alt+Left',
+          positionTop: 'Ctrl+Alt+Up',
+          positionRight: 'Ctrl+Alt+Right',
+          paused: false,
+        },
+      }),
+      'utf8'
+    );
+
+    const store = new SettingsStore({
+      filePath: settingsFilePath,
+      defaultCaptureDir,
+    });
+
+    const loaded = store.get();
+    expect(loaded.hotkeyDefaultsVersion).toBe(2);
+    expect(loaded.hotkeys.mode1).toBe('Alt+1');
+    expect(loaded.hotkeys.paste1).toBe('Alt+Shift+1');
   });
 
   it('defaults onboardingCompleted to false, persists completion across reloads, and resets cleanly', () => {
@@ -311,5 +490,79 @@ describe('SettingsStore', () => {
 
     const reset = reloaded.reset();
     expect(reset.onboardingCompleted).toBe(false);
+  });
+
+  it('defaults position to top, sanitizes invalid values, upgrades legacy settings.json, and persists position + positionLeft/Top/Right hotkeys', () => {
+    fs.writeFileSync(
+      settingsFilePath,
+      JSON.stringify({
+        theme: 'dark',
+        position: 'bottom',
+        hotkeys: {
+          toggleChord: 'Ctrl+Alt',
+          mode1: 'Alt+1',
+          mode2: 'Alt+2',
+          mode3: 'Alt+3',
+          mode4: 'Alt+4',
+          paste1: 'Alt+Shift+1',
+          paste2: 'Alt+Shift+2',
+          paste3: 'Alt+Shift+3',
+          paused: false,
+        },
+      }),
+      'utf8'
+    );
+
+    const store = new SettingsStore({
+      filePath: settingsFilePath,
+      defaultCaptureDir,
+    });
+
+    const initial = store.get();
+    expect(initial.position).toBe('top');
+    expect(initial.hotkeys.positionLeft).toBe('Ctrl+Alt+Left');
+    expect(initial.hotkeys.positionTop).toBe('Ctrl+Alt+Up');
+    expect(initial.hotkeys.positionRight).toBe('Ctrl+Alt+Right');
+
+    const dockedLeft = store.update({
+      position: 'left',
+      hotkeys: {
+        positionLeft: ' Ctrl+Shift+Left ',
+        positionTop: 'Ctrl+Shift+Up',
+        positionRight: 'Ctrl+Shift+Right',
+      },
+    });
+    expect(dockedLeft.position).toBe('left');
+    expect(dockedLeft.hotkeys.positionLeft).toBe('Ctrl+Shift+Left');
+    expect(dockedLeft.hotkeys.positionTop).toBe('Ctrl+Shift+Up');
+    expect(dockedLeft.hotkeys.positionRight).toBe('Ctrl+Shift+Right');
+
+    // Invalid position / blank hotkey updates preserve previous valid settings
+    const sanitized = store.update({
+      position: 'invalid-edge' as unknown as 'top',
+      hotkeys: {
+        positionLeft: '   ',
+      },
+    });
+    expect(sanitized.position).toBe('left');
+    expect(sanitized.hotkeys.positionLeft).toBe('Ctrl+Shift+Left');
+
+    const dockedRight = store.update({ position: 'right' });
+    expect(dockedRight.position).toBe('right');
+
+    const reloaded = new SettingsStore({
+      filePath: settingsFilePath,
+      defaultCaptureDir,
+    });
+    expect(reloaded.get().position).toBe('right');
+    expect(reloaded.get().hotkeys.positionLeft).toBe('Ctrl+Shift+Left');
+    expect(reloaded.get().hotkeys.positionTop).toBe('Ctrl+Shift+Up');
+    expect(reloaded.get().hotkeys.positionRight).toBe('Ctrl+Shift+Right');
+
+    const reset = reloaded.reset();
+    expect(reset.position).toBe('top');
+    expect(reset.hotkeys.positionLeft).toBe('Ctrl+Alt+Left');
+    expect(reset.hotkeys.positionTop).toBe('Ctrl+Alt+Up');
+    expect(reset.hotkeys.positionRight).toBe('Ctrl+Alt+Right');
   });
 });

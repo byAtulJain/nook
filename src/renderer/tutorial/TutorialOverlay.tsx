@@ -1,9 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Check,
+  CheckSquare,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  LayoutGrid,
+  Timer,
+} from 'lucide-react';
 import { createDefaultSettings, createDefaultTutorialState } from '@shared/defaults';
 import type {
   HotkeyConfig,
   NookSettings,
+  NotchPosition,
   TutorialHighlightTarget,
   TutorialState,
   TutorialStepId,
@@ -11,9 +23,8 @@ import type {
 import nookMascotIcon from '../../../assets/icons/nook-mascot.png';
 import modeClipboardIcon from '../../../assets/icons/mode-clipboard.png';
 import modeWorkspaceIcon from '../../../assets/icons/mode-workspace.png';
-import modeFocusIcon from '../../../assets/icons/mode-focus.png';
-import modeTasksIcon from '../../../assets/icons/mode-tasks.png';
 
+const TOTAL_STEPS = 4;
 const CARD_POINTER_MAX_OFFSET = 196;
 
 const PREVIEW_STEPS: ReadonlyArray<{
@@ -22,195 +33,497 @@ const PREVIEW_STEPS: ReadonlyArray<{
 }> = [
   { highlight: 'compact', pointerOffsetX: 0 },
   { highlight: 'mode-1', pointerOffsetX: -162 },
-  { highlight: 'mode-2', pointerOffsetX: -88 },
-  { highlight: 'mode-3', pointerOffsetX: -36 },
-  { highlight: 'mode-4', pointerOffsetX: 28 },
-  { highlight: 'controls', pointerOffsetX: 205 },
+  { highlight: 'mode-2', pointerOffsetX: -36 },
+  { highlight: 'controls', pointerOffsetX: 168 },
 ];
 
-interface ShortcutBadge {
-  combo: string;
-  label: string;
-}
-
-interface StepCopy {
-  icon: string;
-  title: string;
-  description: string;
-  shortcuts: ShortcutBadge[];
-  prompt: string;
-  defaultDoneFeedback: string;
-}
+const STEP_INDICES: ReadonlyArray<TutorialStepId> = [0, 1, 2, 3];
 
 function splitComboTokens(combo: string): string[] {
-  return combo
+  return (combo || '')
     .split('+')
     .map((part) => part.trim())
     .filter(Boolean);
 }
 
-function formatQuickPasteCombo(hotkeys: HotkeyConfig): string {
-  const parts = [hotkeys.paste1, hotkeys.paste2, hotkeys.paste3].map((v) =>
-    splitComboTokens(v || ''),
-  );
-  if (parts.every((p) => p.length >= 2)) {
-    const prefix = parts[0].slice(0, -1).join('+');
-    const samePrefix =
-      parts[1].slice(0, -1).join('+') === prefix &&
-      parts[2].slice(0, -1).join('+') === prefix;
-    if (samePrefix) {
-      const keys = parts.map((p) => p[p.length - 1]);
-      if (keys[0] === '1' && keys[1] === '2' && keys[2] === '3') {
-        return `${prefix}+1–3`;
-      }
-      if (keys[0] === 'Numpad1' && keys[1] === 'Numpad2' && keys[2] === 'Numpad3') {
-        return `${prefix}+Num 1–3`;
-      }
-    }
+function formatKeyToken(token: string): string {
+  const cleaned = token.trim();
+  if (/^Numpad(\d)$/i.test(cleaned)) {
+    return `Num ${cleaned.slice(-1)}`;
   }
-  return hotkeys.paste1 || 'Alt+Shift+1';
+  if (/^Left$/i.test(cleaned)) return '←';
+  if (/^Up$/i.test(cleaned)) return '↑';
+  if (/^Right$/i.test(cleaned)) return '→';
+  if (/^Down$/i.test(cleaned)) return '↓';
+  return cleaned;
 }
 
-const KeycapGroup: React.FC<{ combo: string }> = ({ combo }) => {
+const InlineCombo: React.FC<{ combo: string }> = ({ combo }) => {
   const tokens = splitComboTokens(combo);
   if (tokens.length === 0) return null;
   return (
-    <span className="tutorial-kbd-group">
+    <span className="tutorial-inline-combo">
       {tokens.map((token, idx) => (
         <React.Fragment key={`${token}-${idx}`}>
-          {idx > 0 && <span className="tutorial-kbd-plus">+</span>}
-          <kbd className="tutorial-kbd">{token}</kbd>
+          {idx > 0 && <span className="tutorial-inline-plus">+</span>}
+          <kbd className="tutorial-inline-kbd">{formatKeyToken(token)}</kbd>
         </React.Fragment>
       ))}
     </span>
   );
 };
 
-function buildStepCopy(step: TutorialStepId, hotkeys: HotkeyConfig): StepCopy {
-  const quickPaste = formatQuickPasteCombo(hotkeys);
+interface SharedPrefixInfo {
+  prefix: string;
+  keys: string[];
+}
+
+function extractSharedPrefix(combos: string[]): SharedPrefixInfo | null {
+  const parsed = combos.map((combo) => splitComboTokens(combo));
+  if (parsed.some((tokens) => tokens.length < 2)) {
+    return null;
+  }
+  const prefix = parsed[0].slice(0, -1).join('+');
+  const allMatch = parsed.every((tokens) => tokens.slice(0, -1).join('+') === prefix);
+  if (!allMatch || !prefix) {
+    return null;
+  }
+  return {
+    prefix,
+    keys: parsed.map((tokens) => tokens[tokens.length - 1]),
+  };
+}
+
+function resolveDockPrefix(hotkeys: HotkeyConfig): string {
+  const shared = extractSharedPrefix([
+    hotkeys.positionLeft || 'Ctrl+Alt+Left',
+    hotkeys.positionTop || 'Ctrl+Alt+Up',
+    hotkeys.positionRight || 'Ctrl+Alt+Right',
+  ]);
+  return shared?.prefix || 'Ctrl+Alt';
+}
+
+interface StepViewModel {
+  icon: string;
+  title: string;
+  sentence: React.ReactNode;
+  prompt: string;
+  defaultDoneFeedback: string;
+}
+
+function buildStepViewModel(step: TutorialStepId, hotkeys: HotkeyConfig): StepViewModel {
   const toggleChord = hotkeys.toggleChord || 'Ctrl+Alt';
-  const mode1 = hotkeys.mode1 || 'Alt+1';
-  const mode2 = hotkeys.mode2 || 'Alt+2';
-  const mode3 = hotkeys.mode3 || 'Alt+3';
-  const mode4 = hotkeys.mode4 || 'Alt+4';
 
   switch (step) {
     case 0:
       return {
         icon: nookMascotIcon,
-        title: 'Meet Your Nook Notch',
-        description:
-          'Nook rests cleanly at the top edge of your display — hover or click the dark pill above to open your four workspaces.',
-        shortcuts: [
-          { combo: mode1, label: 'Open Notch' },
-          { combo: toggleChord, label: 'Hide / Show' },
-        ],
-        prompt: 'Try it: Hover or click the dark pill above to open Nook',
-        defaultDoneFeedback: 'Nice! You opened Nook.',
+        title: 'Meet Nook',
+        sentence: (
+          <>Hover or click the pill at the top of your screen to open your workspace.</>
+        ),
+        prompt: 'Hover or click the pill above',
+        defaultDoneFeedback: 'Opened!',
       };
-    case 1:
+
+    case 1: {
+      const paste1 = hotkeys.paste1 || 'Alt+1';
+      const paste2 = hotkeys.paste2 || 'Alt+2';
+      const paste3 = hotkeys.paste3 || 'Alt+3';
+      const shared = extractSharedPrefix([paste1, paste2, paste3]);
+
+      const sentence = shared ? (
+        <>
+          Your last 3 copies stay ready above. Hold <InlineCombo combo={shared.prefix} /> and press{' '}
+          <kbd className="tutorial-inline-kbd">{formatKeyToken(shared.keys[0])}</kbd>,{' '}
+          <kbd className="tutorial-inline-kbd">{formatKeyToken(shared.keys[1])}</kbd>, or{' '}
+          <kbd className="tutorial-inline-kbd">{formatKeyToken(shared.keys[2])}</kbd> to paste
+          anywhere.
+        </>
+      ) : (
+        <>
+          Your last 3 copies stay ready above. Press <InlineCombo combo={paste1} />,{' '}
+          <InlineCombo combo={paste2} />, or <InlineCombo combo={paste3} /> to paste anywhere.
+        </>
+      );
+
       return {
         icon: modeClipboardIcon,
-        title: 'Clipboard Vault',
-        description:
-          'Copied text, images, and files land in your top 3 slots. Click any card or press a quick-paste shortcut to paste right back.',
-        shortcuts: [
-          { combo: mode1, label: 'Clipboard' },
-          { combo: quickPaste, label: 'Quick Paste' },
-        ],
-        prompt: 'Try it: Copy any text (Ctrl+C) to see Slot #1 update, or click Next',
-        defaultDoneFeedback: 'Captured into Slot #1!',
+        title: 'Paste in a flash',
+        sentence,
+        prompt: 'Copy anything (Ctrl+C) to see it land in Slot #1',
+        defaultDoneFeedback: 'Captured in Slot #1!',
       };
-    case 2:
+    }
+
+    case 2: {
+      const mode1 = hotkeys.mode1 || 'Ctrl+Alt+1';
+      const mode2 = hotkeys.mode2 || 'Ctrl+Alt+2';
+      const mode3 = hotkeys.mode3 || 'Ctrl+Alt+3';
+      const mode4 = hotkeys.mode4 || 'Ctrl+Alt+4';
+      const shared = extractSharedPrefix([mode1, mode2, mode3, mode4]);
+      const isSequential14 =
+        shared !== null &&
+        shared.keys[0] === '1' &&
+        shared.keys[1] === '2' &&
+        shared.keys[2] === '3' &&
+        shared.keys[3] === '4';
+
+      const sentence = isSequential14 ? (
+        <>
+          Snip screens, pick colors, control music and timers, or add tasks. Click any tab or press{' '}
+          <InlineCombo combo={`${shared.prefix}+1–4`} />.
+        </>
+      ) : (
+        <>
+          Snip screens, pick colors, control music and timers, or add tasks. Click any tab or press{' '}
+          <InlineCombo combo={mode1} />–<InlineCombo combo={mode4} />.
+        </>
+      );
+
       return {
         icon: modeWorkspaceIcon,
-        title: 'Workspace & Capture',
-        description:
-          'Switch open windows, launch pinned apps, grab region snips, or sample any screen pixel hex color without leaving your app.',
-        shortcuts: [{ combo: mode2, label: 'Workspace & Capture' }],
-        prompt: `Try it: Click tab 2 or press ${mode2} to explore Capture & Apps`,
-        defaultDoneFeedback: 'Workspace active!',
+        title: 'Four modes, one strip',
+        sentence,
+        prompt: 'Click Workspace, Focus, or Tasks above',
+        defaultDoneFeedback: 'Nice! All four modes are yours.',
       };
+    }
+
     case 3:
-      return {
-        icon: modeFocusIcon,
-        title: 'Focus, Media & Audio',
-        description:
-          'Start a Pomodoro timer, view live album posters, control playback, and adjust volume or mic mute from one shelf.',
-        shortcuts: [{ combo: mode3, label: 'Focus & Media' }],
-        prompt: `Try it: Click tab 3 or press ${mode3} — try starting Focus or playing music`,
-        defaultDoneFeedback: 'Focus & Media ready!',
-      };
-    case 4:
-      return {
-        icon: modeTasksIcon,
-        title: 'Quick Tasks Checklist',
-        description:
-          'Jot down quick tasks right inside the Notch without switching windows. Press Enter to save and Esc to return to your work.',
-        shortcuts: [
-          { combo: mode4, label: 'Tasks' },
-          { combo: 'Enter', label: 'Save Task' },
-        ],
-        prompt: `Try it: Click tab 4 or press ${mode4} and type a task right inside the Notch`,
-        defaultDoneFeedback: 'Task added to your Notch!',
-      };
-    case 5:
-    default:
+    default: {
+      const posLeft = hotkeys.positionLeft || 'Ctrl+Alt+Left';
+      const posTop = hotkeys.positionTop || 'Ctrl+Alt+Up';
+      const posRight = hotkeys.positionRight || 'Ctrl+Alt+Right';
+      const shared = extractSharedPrefix([posLeft, posTop, posRight]);
+      const isArrowTriplet =
+        shared !== null &&
+        /^Left$/i.test(shared.keys[0]) &&
+        /^Up$/i.test(shared.keys[1]) &&
+        /^Right$/i.test(shared.keys[2]);
+
+      const sentence = isArrowTriplet ? (
+        <>
+          Dock Nook to the left, top, or right edge with{' '}
+          <InlineCombo combo={`${shared.prefix}+Arrows`} />, or tap{' '}
+          <InlineCombo combo={toggleChord} /> to hide it.
+        </>
+      ) : (
+        <>
+          Dock Nook to the left, top, or right edge with <InlineCombo combo={posLeft} /> /{' '}
+          <InlineCombo combo={posTop} /> / <InlineCombo combo={posRight} />, or tap{' '}
+          <InlineCombo combo={toggleChord} /> to hide it.
+        </>
+      );
+
       return {
         icon: nookMascotIcon,
-        title: 'Pin, Hide & Dashboard',
-        description:
-          'Use these top-right controls to pin Nook open, open the full Dashboard, collapse the drawer, or tuck Nook out of sight.',
-        shortcuts: [
-          { combo: toggleChord, label: 'Hide / Show' },
-          { combo: 'Esc', label: 'Collapse' },
-        ],
-        prompt: `Press bare ${toggleChord} anytime to hide or show Nook without interrupting your work`,
-        defaultDoneFeedback: 'You are all set!',
+        title: 'Move or hide anytime',
+        sentence,
+        prompt: `Try moving edges or tap ${toggleChord} — then click Done`,
+        defaultDoneFeedback: "You're all set!",
       };
+    }
   }
 }
 
-function createPreviewInitialTutorial(): TutorialState {
+const TutorialStepVisual: React.FC<{
+  step: TutorialStepId;
+  hotkeys: HotkeyConfig;
+}> = ({ step, hotkeys }) => {
+  if (step === 0) {
+    return (
+      <div className="tutorial-visual-stage is-meet" aria-hidden="true">
+        <div className="vis-meet-edge" />
+
+        <div className="vis-meet-notch">
+          <div className="vis-meet-compact">
+            <span className="vis-meet-dot" />
+            <span className="vis-meet-bar" />
+            <span className="vis-meet-pill-tag" />
+          </div>
+
+          <div className="vis-meet-expanded">
+            <div className="vis-meet-exp-header">
+              <div className="vis-meet-exp-tabs">
+                <span className="vis-meet-exp-tab is-active" />
+                <span className="vis-meet-exp-tab" />
+                <span className="vis-meet-exp-tab" />
+                <span className="vis-meet-exp-tab" />
+              </div>
+              <div className="vis-meet-exp-ctrls">
+                <span className="vis-meet-exp-ctrl" />
+                <span className="vis-meet-exp-ctrl" />
+              </div>
+            </div>
+
+            <div className="vis-meet-exp-cards">
+              <div className="vis-meet-exp-card">
+                <span className="vis-meet-line is-accent" />
+                <span className="vis-meet-line is-short" />
+              </div>
+              <div className="vis-meet-exp-card">
+                <span className="vis-meet-line" />
+                <span className="vis-meet-line is-short" />
+              </div>
+              <div className="vis-meet-exp-card">
+                <span className="vis-meet-line" />
+                <span className="vis-meet-line is-short" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <svg
+          className="vis-meet-cursor"
+          width="14"
+          height="16"
+          viewBox="0 0 14 16"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M1.5 1.2L1.5 13.4L4.7 10.4L7.1 14.8L9.2 13.7L6.8 9.4L11.4 9.1L1.5 1.2Z"
+            fill="#F6F4EF"
+            stroke="#10100F"
+            strokeWidth="1.25"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    );
+  }
+
+  if (step === 1) {
+    const pasteTokens = splitComboTokens(hotkeys.paste1 || 'Alt+1');
+    const displayTokens = pasteTokens.length > 0 ? pasteTokens : ['Alt', '1'];
+
+    return (
+      <div className="tutorial-visual-stage is-paste" aria-hidden="true">
+        <div className="vis-paste-keys">
+          {displayTokens.map((token, idx) => (
+            <React.Fragment key={`${token}-${idx}`}>
+              {idx > 0 && <span className="vis-paste-plus">+</span>}
+              <span className="vis-paste-key">{formatKeyToken(token)}</span>
+            </React.Fragment>
+          ))}
+        </div>
+
+        <span className="vis-paste-arrow">
+          <ArrowRight size={13} strokeWidth={2.2} />
+        </span>
+
+        <div className="vis-clip-stack">
+          <div className="vis-clip-slot is-slot-1">
+            <span className="vis-clip-num">1</span>
+            <span className="vis-clip-lines">
+              <span className="vis-clip-bar is-long" />
+            </span>
+            <span className="vis-clip-check">
+              <Check size={8} strokeWidth={3} />
+            </span>
+          </div>
+          <div className="vis-clip-slot is-slot-2">
+            <span className="vis-clip-num">2</span>
+            <span className="vis-clip-lines">
+              <span className="vis-clip-bar is-mid" />
+            </span>
+          </div>
+          <div className="vis-clip-slot is-slot-3">
+            <span className="vis-clip-num">3</span>
+            <span className="vis-clip-lines">
+              <span className="vis-clip-bar is-short" />
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (step === 2) {
+    return (
+      <div className="tutorial-visual-stage is-modes" aria-hidden="true">
+        <div className="vis-modes-strip">
+          <div className="vis-modes-capsule" />
+          <div className="vis-modes-grid">
+            <span className="vis-mode-tab is-tab-1">
+              <ClipboardList size={11} strokeWidth={2.1} />
+              <span>Clipboard</span>
+            </span>
+            <span className="vis-mode-tab is-tab-2">
+              <LayoutGrid size={11} strokeWidth={2.1} />
+              <span>Workspace</span>
+            </span>
+            <span className="vis-mode-tab is-tab-3">
+              <Timer size={11} strokeWidth={2.1} />
+              <span>Focus</span>
+            </span>
+            <span className="vis-mode-tab is-tab-4">
+              <CheckSquare size={11} strokeWidth={2.1} />
+              <span>Tasks</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const dockPrefix = resolveDockPrefix(hotkeys);
+
+  return (
+    <div className="tutorial-visual-stage is-dock" aria-hidden="true">
+      <div className="vis-monitor">
+        <div className="vis-monitor-screen">
+          <span className="vis-monitor-tick is-top" />
+          <span className="vis-monitor-tick is-left" />
+          <span className="vis-monitor-tick is-right" />
+          <div className="vis-monitor-desk-card is-a" />
+          <div className="vis-monitor-desk-card is-b" />
+          <span className="vis-monitor-pill" />
+        </div>
+        <div className="vis-monitor-neck" />
+        <div className="vis-monitor-base" />
+      </div>
+
+      <div className="vis-dock-keys-wrap">
+        <span className="vis-dock-prefix">{dockPrefix}</span>
+        <div className="vis-dock-arrows">
+          <span className="vis-dock-key is-left">
+            <ArrowLeft size={11} strokeWidth={2.3} />
+          </span>
+          <span className="vis-dock-key is-top">
+            <ArrowUp size={11} strokeWidth={2.3} />
+          </span>
+          <span className="vis-dock-key is-right">
+            <ArrowRight size={11} strokeWidth={2.3} />
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+function readPreviewParams(): {
+  step: TutorialStepId;
+  theme: 'light' | 'dark';
+  completed: boolean;
+  position: NotchPosition;
+} {
+  if (typeof window === 'undefined') {
+    return { step: 0, theme: 'light', completed: false, position: 'top' };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const rawStep = Number(params.get('step'));
+  const step: TutorialStepId =
+    Number.isFinite(rawStep) && rawStep >= 0 && rawStep <= 3
+      ? (Math.round(rawStep) as TutorialStepId)
+      : 0;
+  const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
+  const completed = params.get('completed') === '1' || params.get('completed') === 'true';
+  const rawPos = params.get('position');
+  const position: NotchPosition =
+    rawPos === 'left' || rawPos === 'right' || rawPos === 'top' ? rawPos : 'top';
+  return { step, theme, completed, position };
+}
+
+function createPreviewInitialTutorial(step: TutorialStepId, completed: boolean): TutorialState {
+  const meta = PREVIEW_STEPS[step] ?? PREVIEW_STEPS[0];
   return {
     ...createDefaultTutorialState(),
     active: true,
-    step: 0,
-    totalSteps: 6,
-    highlight: PREVIEW_STEPS[0].highlight,
-    pointerOffsetX: PREVIEW_STEPS[0].pointerOffsetX,
+    step,
+    totalSteps: TOTAL_STEPS,
+    stepCompleted: completed,
+    stepFeedback: null,
+    highlight: meta.highlight,
+    pointerOffsetX: meta.pointerOffsetX,
   };
 }
 
 export const TutorialOverlay: React.FC = () => {
   const api = typeof window !== 'undefined' ? window.nook : undefined;
+  const previewInit = useMemo(() => (api ? null : readPreviewParams()), [api]);
 
   const [tutorial, setTutorial] = useState<TutorialState>(() =>
-    api ? createDefaultTutorialState() : createPreviewInitialTutorial(),
+    api
+      ? createDefaultTutorialState()
+      : createPreviewInitialTutorial(previewInit?.step ?? 0, previewInit?.completed ?? false),
   );
-  const [settings, setSettings] = useState<NookSettings>(() => createDefaultSettings());
+  const [settings, setSettings] = useState<NookSettings>(() => {
+    const base = createDefaultSettings();
+    if (!api && previewInit) {
+      return { ...base, theme: previewInit.theme, position: previewInit.position };
+    }
+    return base;
+  });
+  const [notchPosition, setNotchPosition] = useState<NotchPosition>(
+    () => previewInit?.position ?? 'top',
+  );
+  const [completedSteps, setCompletedSteps] = useState<ReadonlySet<TutorialStepId>>(() =>
+    !api && previewInit?.completed ? new Set([previewInit.step]) : new Set(),
+  );
+
+  useEffect(() => {
+    if (!tutorial.active) {
+      setCompletedSteps(new Set());
+      return;
+    }
+    if (tutorial.stepCompleted) {
+      setCompletedSteps((prev) => {
+        if (prev.has(tutorial.step)) return prev;
+        const next = new Set(prev);
+        next.add(tutorial.step);
+        return next;
+      });
+    }
+  }, [tutorial.active, tutorial.step, tutorial.stepCompleted]);
 
   useEffect(() => {
     if (!api) return;
     let active = true;
 
-    api
-      .getTutorial()
-      .then((next) => {
-        if (active && next) setTutorial(next);
-      })
-      .catch(() => {});
+    if (typeof api.getSnapshot === 'function') {
+      api
+        .getSnapshot()
+        .then((snap) => {
+          if (!active || !snap) return;
+          if (snap.tutorial) setTutorial(snap.tutorial);
+          if (snap.settings) setSettings(snap.settings);
+          if (snap.runtime?.position) setNotchPosition(snap.runtime.position);
+        })
+        .catch(() => {});
+    } else {
+      api
+        .getTutorial()
+        .then((next) => {
+          if (active && next) setTutorial(next);
+        })
+        .catch(() => {});
 
-    api
-      .getSettings()
-      .then((next) => {
-        if (active && next) setSettings(next);
-      })
-      .catch(() => {});
+      api
+        .getSettings()
+        .then((next) => {
+          if (active && next) {
+            setSettings(next);
+            if (next.position) setNotchPosition(next.position);
+          }
+        })
+        .catch(() => {});
+    }
 
     const unsubscribers = [
       api.onTutorialChanged((next) => setTutorial(next)),
-      api.onSettingsChanged((next) => setSettings(next)),
+      api.onSettingsChanged((next) => {
+        setSettings(next);
+        if (next?.position) setNotchPosition(next.position);
+      }),
+      ...(typeof api.onRuntimeChanged === 'function'
+        ? [
+            api.onRuntimeChanged((next) => {
+              if (next?.position) setNotchPosition(next.position);
+            }),
+          ]
+        : []),
     ];
 
     return () => {
@@ -231,6 +544,7 @@ export const TutorialOverlay: React.FC = () => {
       ...prev,
       active: true,
       step: nextStep,
+      totalSteps: TOTAL_STEPS,
       stepCompleted: false,
       stepFeedback: null,
       highlight: meta.highlight,
@@ -246,7 +560,7 @@ export const TutorialOverlay: React.FC = () => {
         .catch(() => {});
       return;
     }
-    const nextStep = Math.min(5, tutorial.step + 1) as TutorialStepId;
+    const nextStep = Math.min(TOTAL_STEPS - 1, tutorial.step + 1) as TutorialStepId;
     setPreviewStep(nextStep);
   }, [api, setPreviewStep, tutorial.step]);
 
@@ -287,7 +601,7 @@ export const TutorialOverlay: React.FC = () => {
     setTutorial((prev) => ({
       ...prev,
       stepCompleted: true,
-      stepFeedback: 'Tour finished!',
+      stepFeedback: "You're all set!",
     }));
   }, [api]);
 
@@ -302,33 +616,33 @@ export const TutorialOverlay: React.FC = () => {
     setPreviewStep(0);
   }, [api, setPreviewStep]);
 
-  const totalSteps = Math.max(1, tutorial.totalSteps || 6);
-  const currentStep = Math.max(0, Math.min(5, tutorial.step)) as TutorialStepId;
+  const totalSteps = Math.max(1, Math.min(TOTAL_STEPS, tutorial.totalSteps || TOTAL_STEPS));
+  const currentStep = Math.max(0, Math.min(TOTAL_STEPS - 1, tutorial.step)) as TutorialStepId;
   const isFirstStep = currentStep === 0;
   const isLastStep = currentStep >= totalSteps - 1;
+  const theme = settings.theme === 'dark' ? 'dark' : 'light';
+  const pointerFaded = notchPosition !== 'top';
 
   const clampedOffsetX = Math.max(
     -CARD_POINTER_MAX_OFFSET,
     Math.min(CARD_POINTER_MAX_OFFSET, Math.round(tutorial.pointerOffsetX || 0)),
   );
 
-  const copy = useMemo(
-    () => buildStepCopy(currentStep, settings.hotkeys),
+  const viewModel = useMemo(
+    () => buildStepViewModel(currentStep, settings.hotkeys),
     [currentStep, settings.hotkeys],
   );
 
-  const stepIndices: TutorialStepId[] = [0, 1, 2, 3, 4, 5];
-
   return (
-    <div className="tutorial-stage">
+    <div className="tutorial-stage" data-theme={theme}>
       <section
         className={`tutorial-card${api && !tutorial.active ? ' is-inactive' : ''}`}
-        aria-label={`Interactive Nook guide step ${currentStep + 1} of ${totalSteps}`}
+        aria-label={`Nook guided walkthrough step ${currentStep + 1} of ${totalSteps}`}
       >
-        {/* Sliding Upward Pointer Arrow anchored cleanly to the card top edge */}
+        {/* Sliding Upward Pointer Arrow synced to live top Notch target */}
         <div className="tutorial-pointer-track" aria-hidden="true">
           <div
-            className="tutorial-pointer"
+            className={`tutorial-pointer${pointerFaded ? ' is-faded' : ''}`}
             style={{ transform: `translateX(${clampedOffsetX}px)` }}
           >
             <svg
@@ -339,10 +653,10 @@ export const TutorialOverlay: React.FC = () => {
               xmlns="http://www.w3.org/2000/svg"
               className="tutorial-pointer-svg"
             >
-              <path d="M 1 12 L 10 1.8 L 19 12 Z" fill="#F6F4EF" />
+              <path d="M 1 12 L 10 1.8 L 19 12 Z" className="tutorial-pointer-fill" />
               <path
                 d="M 0 10.25 L 1.75 10.25 L 10 1.6 L 18.25 10.25 L 20 10.25"
-                stroke="#C85A32"
+                className="tutorial-pointer-stroke"
                 strokeWidth="1.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -351,48 +665,59 @@ export const TutorialOverlay: React.FC = () => {
           </div>
         </div>
 
-        {/* Top Row: Step Badge + Mode Icon + Title + Skip */}
-        <header className="tutorial-header">
-          <div className="tutorial-header-left">
-            <span className="tutorial-step-badge">
-              {currentStep + 1} / {totalSteps}
-            </span>
-            <img
-              src={copy.icon}
-              alt=""
-              className="tutorial-step-icon"
-              draggable={false}
-            />
-            <h1 className="tutorial-title">{copy.title}</h1>
+        {/* Top Bar: 4 Segmented Progress Bars + Quiet Skip */}
+        <header className="tutorial-topbar">
+          <div className="tutorial-segments" role="tablist" aria-label="Walkthrough progress">
+            {STEP_INDICES.slice(0, totalSteps).map((idx) => {
+              const isCurrent = idx === currentStep;
+              const isCompleted = !isCurrent && (idx < currentStep || completedSteps.has(idx));
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  role="tab"
+                  aria-selected={isCurrent}
+                  aria-label={`Go to step ${idx + 1} of ${totalSteps}`}
+                  className={`tutorial-segment${isCurrent ? ' is-active' : ''}${
+                    isCompleted ? ' is-completed' : ''
+                  }`}
+                  onClick={() => handleGoTo(idx)}
+                >
+                  <span className="tutorial-segment-bar" />
+                </button>
+              );
+            })}
           </div>
 
           <button
             type="button"
             className="tutorial-skip-btn"
             onClick={handleSkip}
-            title="Skip hands-on tour"
-            aria-label="Skip hands-on tour"
+            title="Skip walkthrough"
+            aria-label="Skip walkthrough"
           >
-            <span>Skip</span>
-            <X size={13} strokeWidth={2.2} />
+            Skip
           </button>
         </header>
 
-        {/* Body: Crisp explanation + dynamic tactile hotkey keycaps */}
-        <div className="tutorial-body">
-          <p className="tutorial-desc">{copy.description}</p>
+        {/* Dedicated 68px Matte Obsidian Animated Micro-Stage */}
+        <TutorialStepVisual step={currentStep} hotkeys={settings.hotkeys} />
 
-          <div className="tutorial-shortcuts">
-            {copy.shortcuts.map((item, index) => (
-              <span key={`${item.label}-${index}`} className="tutorial-shortcut-item">
-                <KeycapGroup combo={item.combo} />
-                <span className="tutorial-shortcut-label">{item.label}</span>
-              </span>
-            ))}
+        {/* Copy Block: Smooth fade-up on step transition */}
+        <div className="tutorial-copy-block" key={currentStep}>
+          <div className="tutorial-title-row">
+            <img
+              src={viewModel.icon}
+              alt=""
+              className="tutorial-step-icon"
+              draggable={false}
+            />
+            <h1 className="tutorial-title">{viewModel.title}</h1>
           </div>
+          <p className="tutorial-desc">{viewModel.sentence}</p>
         </div>
 
-        {/* Live Hands-On Interactive Pill */}
+        {/* Quiet Live Hands-On Interactive Bar */}
         <div
           className={`tutorial-action-pill${tutorial.stepCompleted ? ' is-completed' : ''}`}
           role="status"
@@ -400,39 +725,23 @@ export const TutorialOverlay: React.FC = () => {
         >
           {tutorial.stepCompleted ? (
             <span className="tutorial-pill-check" aria-hidden="true">
-              <Check size={11} strokeWidth={2.7} />
+              <Check size={10} strokeWidth={2.9} />
             </span>
           ) : (
             <span className="tutorial-pill-dot" aria-hidden="true" />
           )}
           <span className="tutorial-pill-text">
             {tutorial.stepCompleted
-              ? tutorial.stepFeedback || copy.defaultDoneFeedback
-              : copy.prompt}
+              ? tutorial.stepFeedback || viewModel.defaultDoneFeedback
+              : viewModel.prompt}
           </span>
         </div>
 
-        {/* Footer: 6 Minimal Progress Dots + Navigation Controls */}
+        {/* Clean Footer: Step Label on Left + Back / Next / Done on Right */}
         <footer className="tutorial-footer">
-          <div className="tutorial-dots" role="tablist" aria-label="Tutorial progress">
-            {stepIndices.slice(0, totalSteps).map((idx) => {
-              const isCurrent = idx === currentStep;
-              const isPast = idx < currentStep;
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  role="tab"
-                  aria-selected={isCurrent}
-                  aria-label={`Step ${idx + 1} of ${totalSteps}`}
-                  className={`tutorial-dot${isCurrent ? ' is-active' : ''}${
-                    isPast ? ' is-past' : ''
-                  }`}
-                  onClick={() => handleGoTo(idx)}
-                />
-              );
-            })}
-          </div>
+          <span className="tutorial-step-counter">
+            Step {currentStep + 1} of {totalSteps}
+          </span>
 
           <div className="tutorial-nav-actions">
             {!isFirstStep && (
@@ -452,8 +761,8 @@ export const TutorialOverlay: React.FC = () => {
                 className="tutorial-btn tutorial-btn-primary"
                 onClick={handleFinish}
               >
-                <Check size={13} strokeWidth={2.4} />
-                <span>Finish</span>
+                <Check size={13} strokeWidth={2.5} />
+                <span>Done</span>
               </button>
             ) : (
               <button

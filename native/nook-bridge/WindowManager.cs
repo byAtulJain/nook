@@ -44,7 +44,7 @@ namespace NookBridge
         private const uint SWP_NOACTIVATE = 0x0010u;
         private const uint SWP_FRAMECHANGED = 0x0020u;
 
-        private const int RGN_AND = 1;
+        private const int RGN_OR = 2;
 
         private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
         private const int DWMWA_BORDER_COLOR = 34;
@@ -186,6 +186,7 @@ namespace NookBridge
             public int Width;
             public int Height;
             public int Radius;
+            public string FlatEdge;
         }
 
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
@@ -1011,34 +1012,102 @@ namespace NookBridge
             return 96;
         }
 
-        private static IntPtr BuildRegionHandle(int rx, int ry, int rw, int rh, int rad, bool topFlat)
+        private static string NormalizeFlatEdge(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return null;
+            }
+            string normalized = raw.Trim().ToLowerInvariant();
+            if (normalized == "top" || normalized == "left" || normalized == "right" || normalized == "none")
+            {
+                return normalized;
+            }
+            return null;
+        }
+
+        private static string ResolveFlatEdge(Dictionary<string, object> region, Dictionary<string, object> outerMsg, int ry)
+        {
+            string rawFlatEdge = null;
+            if (region != null && Protocol.HasKey(region, "flatEdge"))
+            {
+                rawFlatEdge = Protocol.GetString(region, "flatEdge", null);
+            }
+            else if (outerMsg != null && Protocol.HasKey(outerMsg, "flatEdge"))
+            {
+                rawFlatEdge = Protocol.GetString(outerMsg, "flatEdge", null);
+            }
+
+            string normalized = NormalizeFlatEdge(rawFlatEdge);
+            if (normalized != null)
+            {
+                return normalized;
+            }
+
+            bool defaultTopFlat = (ry == 0);
+            bool topFlat;
+            if (region != null && Protocol.HasKey(region, "topFlat"))
+            {
+                topFlat = Protocol.GetBool(region, "topFlat", defaultTopFlat);
+            }
+            else if (outerMsg != null && Protocol.HasKey(outerMsg, "topFlat"))
+            {
+                topFlat = Protocol.GetBool(outerMsg, "topFlat", defaultTopFlat);
+            }
+            else
+            {
+                topFlat = defaultTopFlat;
+            }
+            return topFlat ? "top" : "none";
+        }
+
+        private static IntPtr BuildRegionHandle(int rx, int ry, int rw, int rh, int rad, string flatEdge)
         {
             if (rw <= 0 || rh <= 0)
             {
                 return IntPtr.Zero;
             }
-            if (rad > 0)
+            int left = rx;
+            int top = ry;
+            int right = rx + rw;
+            int bottom = ry + rh;
+
+            if (rad <= 0)
             {
-                if (topFlat)
-                {
-                    IntPtr rgn = CreateRoundRectRgn(rx, ry - rad, rx + rw + 1, ry + rh + 1, rad * 2, rad * 2);
-                    if (rgn != IntPtr.Zero && ry > 0)
-                    {
-                        IntPtr clip = CreateRectRgn(rx, ry, rx + rw + 1, ry + rh + 1);
-                        if (clip != IntPtr.Zero)
-                        {
-                            CombineRgn(rgn, rgn, clip, RGN_AND);
-                            DeleteObject(clip);
-                        }
-                    }
-                    return rgn;
-                }
-                return CreateRoundRectRgn(rx, ry, rx + rw + 1, ry + rh + 1, rad * 2, rad * 2);
+                return CreateRectRgn(left, top, right, bottom);
             }
-            return CreateRectRgn(rx, ry, rx + rw, ry + rh);
+
+            IntPtr rgn = CreateRoundRectRgn(left, top, right + 1, bottom + 1, rad * 2, rad * 2);
+            if (rgn == IntPtr.Zero)
+            {
+                return IntPtr.Zero;
+            }
+
+            string edge = NormalizeFlatEdge(flatEdge) ?? "none";
+            IntPtr strip = IntPtr.Zero;
+            if (edge == "top")
+            {
+                strip = CreateRectRgn(left, top, right, Math.Min(bottom, top + rad));
+            }
+            else if (edge == "left")
+            {
+                strip = CreateRectRgn(left, top, Math.Min(right, left + rad), bottom);
+            }
+            else if (edge == "right")
+            {
+                strip = CreateRectRgn(Math.Max(left, right - rad), top, right, bottom);
+            }
+
+            if (strip != IntPtr.Zero)
+            {
+                CombineRgn(rgn, rgn, strip, RGN_OR);
+                DeleteObject(strip);
+            }
+
+            return rgn;
         }
 
-        private static OverlayPhysRegion ApplyRegionDict(IntPtr hwnd, Dictionary<string, object> region, double scale)
+        private static OverlayPhysRegion ApplyRegionDict(IntPtr hwnd, Dictionary<string, object> region, double scale, Dictionary<string, object> outerMsg = null)
         {
             string coordSpace = (Protocol.GetString(region, "coordinateSpace", "dip") ?? "dip").Trim().ToLowerInvariant();
             double rScale = (coordSpace == "physical") ? 1.0 : scale;
@@ -1048,10 +1117,9 @@ namespace NookBridge
             int rw = Math.Max(1, (int)Math.Round(Protocol.GetDouble(region, "width", 0.0) * rScale));
             int rh = Math.Max(1, (int)Math.Round(Protocol.GetDouble(region, "height", 0.0) * rScale));
             int rad = Math.Max(0, (int)Math.Round(Protocol.GetDouble(region, "radius", 0.0) * rScale));
-            bool defaultTopFlat = (ry == 0);
-            bool topFlat = Protocol.GetBool(region, "topFlat", defaultTopFlat);
+            string flatEdge = ResolveFlatEdge(region, outerMsg, ry);
 
-            IntPtr hRgn = BuildRegionHandle(rx, ry, rw, rh, rad, topFlat);
+            IntPtr hRgn = BuildRegionHandle(rx, ry, rw, rh, rad, flatEdge);
             if (hRgn == IntPtr.Zero)
             {
                 throw new InvalidOperationException("Failed to create Win32 HRGN for overlay region");
@@ -1070,6 +1138,7 @@ namespace NookBridge
             phys.Width = rw;
             phys.Height = rh;
             phys.Radius = rad;
+            phys.FlatEdge = flatEdge;
             return phys;
         }
 
@@ -1082,6 +1151,7 @@ namespace NookBridge
             d["width"] = phys.Width;
             d["height"] = phys.Height;
             d["radius"] = phys.Radius;
+            d["flatEdge"] = phys.FlatEdge ?? "none";
             return d;
         }
 
@@ -1231,7 +1301,7 @@ namespace NookBridge
             }
             else if (regionDict != null)
             {
-                physRegion = ApplyRegionDict(hwnd, regionDict, scale);
+                physRegion = ApplyRegionDict(hwnd, regionDict, scale, msg);
                 lock (_overlayLock)
                 {
                     _overlayHwnd = hwnd;
@@ -1313,7 +1383,7 @@ namespace NookBridge
                 {
                     throw new ArgumentException("set-overlay-hit-rect requires width and height (or clearRegion: true)");
                 }
-                physRegion = ApplyRegionDict(hwnd, src, scale);
+                physRegion = ApplyRegionDict(hwnd, src, scale, msg);
                 lock (_overlayLock)
                 {
                     _overlayHwnd = hwnd;

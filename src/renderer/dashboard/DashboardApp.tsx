@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowUpCircle,
   CheckSquare,
   ClipboardList,
   Keyboard,
@@ -12,6 +13,7 @@ import {
   createDefaultFocusState,
   createDefaultRuntimeState,
   createDefaultSettings,
+  createDefaultUpdateState,
   DEFAULT_AUDIO_STATE,
   DEFAULT_MEDIA_STATE,
 } from '@shared/defaults';
@@ -26,11 +28,13 @@ import type {
   NookSettings,
   NookSettingsPatch,
   NotchMode,
+  NotchPosition,
   NotchRuntimeState,
   OpenWindowInfo,
   PinnedApp,
   ThemeMode,
   TodoTask,
+  UpdateState,
 } from '@shared/types';
 import nookMascotIcon from '../../../assets/icons/nook-mascot.png';
 import { OverviewView } from './OverviewView';
@@ -225,6 +229,9 @@ export const DashboardApp: React.FC = () => {
   const [displays, setDisplays] = useState<DisplayInfo[]>(() =>
     hasNativeApi ? [] : createPreviewDisplays(),
   );
+  const [updateState, setUpdateState] = useState<UpdateState>(() =>
+    createDefaultUpdateState(hasNativeApi ? '0.0.0' : '1.0.1'),
+  );
 
   // Sync theme attribute to document root so canvas/scrollbars match immediately
   useEffect(() => {
@@ -238,6 +245,23 @@ export const DashboardApp: React.FC = () => {
     if (!native) return;
 
     let cancelled = false;
+    let receivedUpdatePush = false;
+
+    const unsubscribers = [
+      native.onRuntimeChanged((next) => setRuntime(next)),
+      native.onSettingsChanged((next) => setSettings(next)),
+      native.onClipboardChanged((next) => setClipboard(next)),
+      native.onOpenWindowsChanged((next) => setOpenWindows(next)),
+      native.onMediaChanged((next) => setMedia(next)),
+      native.onAudioChanged((next) => setAudio(next)),
+      native.onFocusChanged((next) => setFocus(next)),
+      native.onTasksChanged((next) => setTasks(next)),
+      native.onDashboardTab((tab) => setActiveNav(mapExternalTab(tab))),
+      native.onUpdateChanged((next) => {
+        receivedUpdatePush = true;
+        setUpdateState(next);
+      }),
+    ];
 
     void native
       .getSnapshot()
@@ -252,22 +276,24 @@ export const DashboardApp: React.FC = () => {
         setFocus(snapshot.focus);
         setTasks(snapshot.tasks ?? []);
         setDisplays(snapshot.displays);
+        if (snapshot.update && !receivedUpdatePush) {
+          setUpdateState(snapshot.update);
+        }
       })
       .catch(() => {
         // Keep default state cleanly if initial snapshot fails
       });
 
-    const unsubscribers = [
-      native.onRuntimeChanged((next) => setRuntime(next)),
-      native.onSettingsChanged((next) => setSettings(next)),
-      native.onClipboardChanged((next) => setClipboard(next)),
-      native.onOpenWindowsChanged((next) => setOpenWindows(next)),
-      native.onMediaChanged((next) => setMedia(next)),
-      native.onAudioChanged((next) => setAudio(next)),
-      native.onFocusChanged((next) => setFocus(next)),
-      native.onTasksChanged((next) => setTasks(next)),
-      native.onDashboardTab((tab) => setActiveNav(mapExternalTab(tab))),
-    ];
+    void native
+      .getUpdateState()
+      .then((next) => {
+        if (!cancelled && !receivedUpdatePush && next) {
+          setUpdateState(next);
+        }
+      })
+      .catch(() => {
+        // Keep default update state cleanly if IPC call fails
+      });
 
     return () => {
       cancelled = true;
@@ -284,6 +310,15 @@ export const DashboardApp: React.FC = () => {
     setRuntime((prev) => ({ ...prev, activeMode: mode, visible: true }));
     if (native) {
       void native.setMode(mode).then(setRuntime).catch(() => undefined);
+    }
+  }, []);
+
+  const handleSetPosition = useCallback((position: NotchPosition) => {
+    const native = getNookApi();
+    setRuntime((prev) => ({ ...prev, position, visible: true }));
+    setSettings((prev) => ({ ...prev, position }));
+    if (native && typeof native.setPosition === 'function') {
+      void native.setPosition(position).then(setRuntime).catch(() => undefined);
     }
   }, []);
 
@@ -492,6 +527,50 @@ export const DashboardApp: React.FC = () => {
     }
   }, []);
 
+  // --- Microsoft Store Updates ---
+
+  const handleCheckForUpdates = useCallback(() => {
+    const native = getNookApi();
+    if (native) {
+      void native
+        .checkForUpdates()
+        .then((next) => {
+          if (next) setUpdateState(next);
+        })
+        .catch(() => undefined);
+      return;
+    }
+    setUpdateState((prev) => ({
+      ...prev,
+      status: 'up-to-date',
+      lastCheckedAt: new Date().toISOString(),
+    }));
+  }, []);
+
+  const handleOpenStoreUpdate = useCallback(() => {
+    const native = getNookApi();
+    if (native) {
+      void native.openStoreUpdate().catch(() => undefined);
+      return;
+    }
+    if (updateState.storeUrl) {
+      window.open(updateState.storeUrl, '_blank', 'noopener,noreferrer');
+    }
+  }, [updateState.storeUrl]);
+
+  const handleDismissUpdate = useCallback(() => {
+    const native = getNookApi();
+    setUpdateState((prev) => ({ ...prev, dismissed: true }));
+    if (native) {
+      void native
+        .dismissUpdate()
+        .then((next) => {
+          if (next) setUpdateState(next);
+        })
+        .catch(() => undefined);
+    }
+  }, []);
+
   const handleAddApplication = useCallback(() => {
     const native = getNookApi();
     if (native) {
@@ -586,7 +665,7 @@ export const DashboardApp: React.FC = () => {
           <img src={nookMascotIcon} alt="Nook logo" className="nook-brand-icon" />
           <div className="nook-brand-text">
             <span className="nook-brand-name">Nook</span>
-            <span className="nook-brand-sub">Top Notch Utility</span>
+            <span className="nook-brand-sub">Desktop Notch Utility</span>
           </div>
         </div>
 
@@ -658,6 +737,36 @@ export const DashboardApp: React.FC = () => {
             </div>
           )}
 
+          {updateState.status === 'available' && !updateState.dismissed && (
+            <div className="nook-update-banner" role="status" aria-live="polite">
+              <div className="nook-update-banner-main">
+                <span className="nook-update-pill">
+                  <ArrowUpCircle size={13} aria-hidden="true" />
+                  <span>Update</span>
+                </span>
+                <span className="nook-update-banner-text">
+                  A new version of Nook Notch is available on Microsoft Store.
+                </span>
+              </div>
+              <div className="nook-update-banner-actions">
+                <button
+                  type="button"
+                  className="nook-btn nook-btn-primary nook-btn-sm"
+                  onClick={handleOpenStoreUpdate}
+                >
+                  <span>Update in Store</span>
+                </button>
+                <button
+                  type="button"
+                  className="nook-btn nook-btn-subtle nook-btn-sm"
+                  onClick={handleDismissUpdate}
+                >
+                  <span>Later</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {activeNav === 'overview' && (
             <OverviewView
               runtime={runtime}
@@ -670,6 +779,7 @@ export const DashboardApp: React.FC = () => {
               tasks={tasks}
               hasNativeApi={hasNativeApi}
               onSetMode={handleSetMode}
+              onSetPosition={handleSetPosition}
               onSetExpanded={handleSetExpanded}
               onToggleVisibility={handleToggleVisibility}
               onUpdateSettings={handleUpdateSettings}
@@ -693,6 +803,7 @@ export const DashboardApp: React.FC = () => {
           {activeNav === 'tasks' && (
             <TasksView
               tasks={tasks}
+              mode4Hotkey={settings.hotkeys.mode4}
               onAddTask={handleAddTask}
               onToggleTask={handleToggleTask}
               onDeleteTask={handleDeleteTask}
@@ -712,7 +823,9 @@ export const DashboardApp: React.FC = () => {
             <PreferencesView
               settings={settings}
               displays={displays}
+              updateState={updateState}
               onRefreshDisplays={handleRefreshDisplays}
+              onSetPosition={handleSetPosition}
               onUpdateSettings={handleUpdateSettings}
               onPickFolder={handlePickFolder}
               onOpenQuickFolder={handleOpenQuickFolder}
@@ -720,6 +833,8 @@ export const DashboardApp: React.FC = () => {
               onRemovePinnedApp={handleRemovePinnedApp}
               onReorderPinnedApps={handleReorderPinnedApps}
               onStartTutorial={handleStartTutorial}
+              onCheckForUpdates={handleCheckForUpdates}
+              onOpenStoreUpdate={handleOpenStoreUpdate}
             />
           )}
         </div>

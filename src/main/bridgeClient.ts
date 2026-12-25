@@ -27,10 +27,12 @@ import {
   type MediaControlAction,
   type MediaSessionState,
   type OpenWindowInfo,
+  type OverlayFlatEdge,
   type OverlayHitRectResult,
   type OverlayInputFocusResult,
   type OverlayRegionRect,
   type OverlayWindowConfigResult,
+  type StoreUpdateCheckResult,
   type WatchOutsideRectResult,
 } from '../shared/types';
 
@@ -467,6 +469,9 @@ export class BridgeClient extends EventEmitter<BridgeClientEvents> {
         paste1: config.paste1,
         paste2: config.paste2,
         paste3: config.paste3,
+        positionLeft: config.positionLeft,
+        positionTop: config.positionTop,
+        positionRight: config.positionRight,
         paused: config.paused,
       });
       return res.ok;
@@ -632,6 +637,59 @@ export class BridgeClient extends EventEmitter<BridgeClientEvents> {
     }
   }
 
+  async checkStoreUpdate(): Promise<StoreUpdateCheckResult> {
+    if (!this.isConnected()) {
+      return {
+        packaged: false,
+        updateAvailable: false,
+        mandatory: false,
+        updateCount: 0,
+      };
+    }
+
+    try {
+      const res = await this.sendCommand<StoreUpdateCheckResult>(
+        { cmd: 'check-store-update' },
+        15000
+      );
+      if (res.ok && res.data) {
+        const updateCount = Math.max(0, Number(res.data.updateCount) || 0);
+        const packageVersion =
+          typeof res.data.packageVersion === 'string' && res.data.packageVersion.trim().length > 0
+            ? res.data.packageVersion.trim()
+            : undefined;
+        const error =
+          typeof res.data.error === 'string' && res.data.error.trim().length > 0
+            ? res.data.error.trim()
+            : undefined;
+
+        return {
+          packaged: Boolean(res.data.packaged),
+          updateAvailable: Boolean(res.data.updateAvailable) || updateCount > 0,
+          mandatory: Boolean(res.data.mandatory),
+          updateCount,
+          ...(packageVersion ? { packageVersion } : {}),
+          ...(error ? { error } : {}),
+        };
+      }
+      return {
+        packaged: false,
+        updateAvailable: false,
+        mandatory: false,
+        updateCount: 0,
+        ...(res.error ? { error: res.error } : {}),
+      };
+    } catch (err) {
+      return {
+        packaged: false,
+        updateAvailable: false,
+        mandatory: false,
+        updateCount: 0,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
   async configureOverlayWindow(params: {
     hwnd: string;
     x?: number;
@@ -639,14 +697,17 @@ export class BridgeClient extends EventEmitter<BridgeClientEvents> {
     width?: number;
     height?: number;
     coordinateSpace?: 'dip' | 'physical';
+    flatEdge?: OverlayFlatEdge;
     region?: OverlayRegionRect | null;
     clearRegion?: boolean;
   }): Promise<OverlayWindowConfigResult | null> {
     try {
+      const flatEdge = params.flatEdge ?? params.region?.flatEdge;
       const res = await this.sendCommand<OverlayWindowConfigResult>(
         {
           cmd: 'configure-overlay-window',
           ...params,
+          ...(flatEdge !== undefined ? { flatEdge } : {}),
         },
         3000
       );
@@ -664,6 +725,7 @@ export class BridgeClient extends EventEmitter<BridgeClientEvents> {
     height: number;
     radius?: number;
     topFlat?: boolean;
+    flatEdge?: OverlayFlatEdge;
   }): Promise<OverlayHitRectResult | null> {
     try {
       const res = await this.sendCommand<OverlayHitRectResult>(
