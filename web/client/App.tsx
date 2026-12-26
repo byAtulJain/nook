@@ -8,6 +8,7 @@ import { ViewfinderCursor } from './components/ViewfinderCursor';
 import { ModeShowcase } from './components/ModeShowcase';
 import { ShortcutsFaqFooter } from './components/ShortcutsFaqFooter';
 import { TopBar, type NavSectionId } from './components/TopBar';
+import { trackNavClick, trackSectionView } from './lib/analytics';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -78,6 +79,42 @@ export const App: React.FC = () => {
     document.addEventListener('contextmenu', handleProtectedContextMenu, true);
     document.addEventListener('dragstart', handleProtectedDragStart, true);
 
+    const seenSections = new Set<string>();
+    let sectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      sectionObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const id =
+              entry.target.getAttribute('data-track-section') ||
+              entry.target.id ||
+              '';
+            if (id && !seenSections.has(id)) {
+              seenSections.add(id);
+              trackSectionView(id);
+            }
+          }
+        },
+        { threshold: 0.35 },
+      );
+
+      document
+        .querySelectorAll<HTMLElement>(
+          '#top, #modes, .highlights-section, #shortcuts, #faq, .finale-footer',
+        )
+        .forEach((el) => {
+          if (!el.getAttribute('data-track-section')) {
+            if (el.classList.contains('highlights-section')) {
+              el.setAttribute('data-track-section', 'highlights');
+            } else if (el.classList.contains('finale-footer')) {
+              el.setAttribute('data-track-section', 'footer');
+            }
+          }
+          sectionObserver?.observe(el);
+        });
+    }
+
     const delayedRefreshId = window.setTimeout(handleRefresh, 420);
 
     // Subtle, calm scroll reveals for editorial blocks below the pinned gallery
@@ -108,6 +145,7 @@ export const App: React.FC = () => {
       window.removeEventListener('resize', handleResize);
       document.removeEventListener('contextmenu', handleProtectedContextMenu, true);
       document.removeEventListener('dragstart', handleProtectedDragStart, true);
+      sectionObserver?.disconnect();
       revealCtx?.revert();
       if (rafCallback) {
         gsap.ticker.remove(rafCallback);
@@ -120,6 +158,7 @@ export const App: React.FC = () => {
   }, []);
 
   const handleNavigate = useCallback((sectionId: NavSectionId) => {
+    trackNavClick(sectionId);
     if (sectionId === 'top') {
       if (lenisRef.current) {
         lenisRef.current.scrollTo(0, { duration: 1.0 });

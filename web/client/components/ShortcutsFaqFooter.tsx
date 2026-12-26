@@ -7,6 +7,11 @@ import {
   subscribeWaitlist,
   type FeedbackTopic,
 } from '../lib/api';
+import {
+  trackDownloadClick,
+  trackEvent,
+  trackOutboundClick,
+} from '../lib/analytics';
 import { NOOK_LINKS } from '../lib/links';
 import { MicrosoftStoreBadge } from './MicrosoftStoreBadge';
 
@@ -35,28 +40,40 @@ interface FaqItem {
 
 const FAQ_ITEMS: readonly FaqItem[] = [
   {
+    id: 'dynamic-island-windows',
+    question: 'Is there a Dynamic Island notch app for Windows 11?',
+    answer:
+      'Yes. Nook Notch brings a free, local-first Dynamic Island style notch to Windows 10 and Windows 11 with a clipboard vault, screenshot & color picker, Pomodoro focus timer, live Spotify/media controls, and inline tasks.',
+  },
+  {
     id: 'smart-app-control',
     question: 'Does it work with Windows 11 Smart App Control?',
     answer:
-      'Yes. Nook Notch is packaged as an official Microsoft Store MSIX app signed by Microsoft, so it installs and updates cleanly on Windows 10 and 11.',
+      'Yes. Nook Notch is packaged as an official Microsoft Store MSIX app signed by Microsoft, so it installs and updates cleanly on Windows 10 and 11 with Smart App Control enabled.',
   },
   {
     id: 'local-privacy',
     question: 'Does my clipboard history leave my PC?',
     answer:
-      'Never. Clipboard items, screenshots, tasks, and preferences stay strictly on your local drive. There are no accounts, cloud sync, or analytics.',
+      'Never. Clipboard items, screenshots, tasks, and preferences stay strictly on your local Windows drive. The desktop app has no accounts, cloud sync, or telemetry.',
+  },
+  {
+    id: 'edge-docking',
+    question: 'Can I move the notch to the left or right side of my screen?',
+    answer:
+      'Yes. Press Ctrl+Alt+Left, Ctrl+Alt+Up, or Ctrl+Alt+Right (or use the Notch header, System Tray, or Dashboard) to dock Nook to the top, left, or right edge of your monitor.',
   },
   {
     id: 'browser-tabs',
     question: 'Will the notch block browser tabs at the top of my screen?',
     answer:
-      'No. Nook uses a native Win32 region mask so clicks outside the visible pill pass directly to the window underneath.',
+      'No. Nook uses a native Win32 region mask so clicks outside the visible pill pass directly to the window underneath, and you can hide or show it anytime with Ctrl+Alt.',
   },
   {
     id: 'free-open-source',
-    question: 'Is Nook Notch free?',
+    question: 'Is Nook Notch free and open source?',
     answer:
-      'Yes. It is free forever and open source under the MIT license on GitHub.',
+      'Yes. Nook Notch is completely free on the Microsoft Store and open source under the MIT license on GitHub.',
   },
 ];
 
@@ -102,10 +119,19 @@ export const ShortcutsFaqFooter: React.FC = () => {
   }, [openFaqs, feedbackOpen]);
 
   const toggleFaq = (id: string) => {
-    setOpenFaqs((prev) => ({
-      ...prev,
-      [id]: !prev[id],
-    }));
+    const item = FAQ_ITEMS.find((entry) => entry.id === id);
+    setOpenFaqs((prev) => {
+      const nextOpen = !prev[id];
+      trackEvent('faq_toggle', {
+        faq_id: id,
+        question: item?.question ?? id,
+        state: nextOpen ? 'open' : 'close',
+      });
+      return {
+        ...prev,
+        [id]: nextOpen,
+      };
+    });
   };
 
   const handleWaitlistSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -123,7 +149,11 @@ export const ShortcutsFaqFooter: React.FC = () => {
       const res = await subscribeWaitlist(email);
       setWaitlistEmail('');
       setWaitlistNotice({ kind: 'success', text: res.message });
+      trackEvent('release_alert_submit', {
+        status: res.alreadySubscribed ? 'duplicate' : 'subscribed',
+      });
     } catch (err) {
+      trackEvent('release_alert_submit', { status: 'error' });
       setWaitlistNotice({
         kind: 'error',
         text:
@@ -161,11 +191,13 @@ export const ShortcutsFaqFooter: React.FC = () => {
       setFeedbackEmail('');
       setFeedbackMessage('');
       setFeedbackNotice({ kind: 'success', text: res.message });
+      trackEvent('feedback_submit', { topic: feedbackTopic, status: 'sent' });
       window.setTimeout(() => {
         setFeedbackOpen(false);
         setFeedbackNotice(null);
       }, 1200);
     } catch (err) {
+      trackEvent('feedback_submit', { topic: feedbackTopic, status: 'error' });
       setFeedbackNotice({
         kind: 'error',
         text:
@@ -280,7 +312,11 @@ export const ShortcutsFaqFooter: React.FC = () => {
               className="feedback-toggle-btn"
               aria-expanded={feedbackOpen}
               onClick={() => {
-                setFeedbackOpen((prev) => !prev);
+                setFeedbackOpen((prev) => {
+                  const next = !prev;
+                  trackEvent('feedback_drawer_toggle', { state: next ? 'open' : 'close' });
+                  return next;
+                });
                 setFeedbackNotice(null);
               }}
             >
@@ -404,12 +440,17 @@ export const ShortcutsFaqFooter: React.FC = () => {
           />
           <h2 className="finale-headline">Free for Windows 10 &amp; 11.</h2>
           <div className="finale-actions">
-            <MicrosoftStoreBadge cid="nooknotch-footer" fallbackLabel="Get on Microsoft Store" />
+            <MicrosoftStoreBadge
+              cid="nooknotch-footer"
+              fallbackLabel="Get on Microsoft Store"
+              analyticsLocation="footer_badge"
+            />
             <a
               href={NOOK_LINKS.releases}
               target="_blank"
               rel="noopener noreferrer"
               className="finale-secondary-link"
+              onClick={() => trackDownloadClick('footer_releases', 'github_releases')}
             >
               GitHub Releases
             </a>
@@ -424,6 +465,7 @@ export const ShortcutsFaqFooter: React.FC = () => {
               target="_blank"
               rel="noopener noreferrer"
               className="footer-link"
+              onClick={() => trackDownloadClick('footer_link', 'microsoft_store')}
             >
               Store
             </a>
@@ -432,6 +474,7 @@ export const ShortcutsFaqFooter: React.FC = () => {
               target="_blank"
               rel="noopener noreferrer"
               className="footer-link"
+              onClick={() => trackOutboundClick('footer', 'github')}
             >
               GitHub
             </a>
@@ -440,6 +483,7 @@ export const ShortcutsFaqFooter: React.FC = () => {
               target="_blank"
               rel="noopener noreferrer"
               className="footer-link"
+              onClick={() => trackOutboundClick('footer', 'privacy')}
             >
               Privacy
             </a>
@@ -448,6 +492,7 @@ export const ShortcutsFaqFooter: React.FC = () => {
               target="_blank"
               rel="noopener noreferrer"
               className="footer-link"
+              onClick={() => trackOutboundClick('footer', 'security')}
             >
               Security
             </a>
@@ -456,6 +501,7 @@ export const ShortcutsFaqFooter: React.FC = () => {
               target="_blank"
               rel="noopener noreferrer"
               className="footer-link"
+              onClick={() => trackOutboundClick('footer', 'author')}
             >
               Atul Jain
             </a>

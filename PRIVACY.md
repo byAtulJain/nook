@@ -10,11 +10,12 @@ Nook Notch is designed to be **100% local-first**. Your clipboard history, scree
 
 ## 1. Data Collection & Transmission
 
-**Nook Notch collects, transmits, sells, and shares zero personal data.**
+**Nook Notch (the Windows desktop application) collects, transmits, sells, and shares zero personal data.**
 
-- **Zero Telemetry or Analytics:** Nook Notch includes no analytics SDKs, usage trackers, advertising libraries, or telemetry endpoints.
+- **Zero Telemetry or Analytics in the Desktop App:** Nook Notch includes no analytics SDKs, usage trackers, advertising libraries, or telemetry endpoints.
 - **Zero Cloud Accounts or Sync:** No account registration, login, or cloud backend is required or used.
 - **Zero Outbound Network Requests:** Nook Notch does not make background network connections or upload crash dumps, clipboard contents, screenshots, or keystrokes.
+- **Official Website (`nooknotch.site`):** Separately from the offline desktop application, the informational marketing website at `https://nooknotch.site` uses Google Analytics 4 (`G-28HFKKCZS6`) strictly to measure aggregate page views and download button clicks, and stores optional release-alert emails or feedback only when explicitly submitted by a visitor.
 
 ---
 

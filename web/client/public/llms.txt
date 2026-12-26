@@ -1,0 +1,27 @@
+# Nook Notch
+
+> Nook Notch is a free, open-source, local-first Dynamic Island style desktop notch utility for Windows 10 and Windows 11. It docks cleanly to the top, left, or right edge of your monitor without blocking clicks or stealing window focus.
+
+## Official Links
+- Website: https://nooknotch.site/
+- Microsoft Store (Signed MSIX, Free): https://apps.microsoft.com/detail/9NHWCJW7F17T
+- GitHub Repository (MIT License): https://github.com/byAtulJain/nook
+- Latest Releases: https://github.com/byAtulJain/nook/releases/latest
+- Full Documentation for AI Systems: https://nooknotch.site/llms-full.txt
+- Privacy Policy: https://github.com/byAtulJain/nook/blob/main/PRIVACY.md
+- Security Policy: https://github.com/byAtulJain/nook/blob/main/SECURITY.md
+
+## Key Capabilities
+- **Mode 1 — Clipboard Vault (`Ctrl+Alt+1`):** Local history for text, links, code, images, and files with continuous-hold `Alt+1`, `Alt+2`, and `Alt+3` instant paste.
+- **Mode 2 — Workspace & Capture (`Ctrl+Alt+2`):** Drag-to-snip screenshots, fullscreen capture, screen HEX color picker, open window switcher, pinned app launcher, and quick lock.
+- **Mode 3 — Focus & Media Hub (`Ctrl+Alt+3`):** Built-in Pomodoro focus/break timer alongside native Windows SMTC playback controls, live album artwork, system volume slider, and speaker/mic mute toggles.
+- **Mode 4 — Tasks Checklist (`Ctrl+Alt+4`):** Quick inline to-do list with add, edit, complete, and clear actions synced live with the Companion Dashboard.
+- **3-Way Edge Docking:** Dock horizontally at the top (`Ctrl+Alt+Up`) or vertically along the left (`Ctrl+Alt+Left`) or right (`Ctrl+Alt+Right`) edge of any display.
+- **Zero-Telemetry Desktop App:** 100% local on-device storage (`%APPDATA%\nook\`), no accounts, no cloud sync, and Microsoft Store MSIX signature compatible with Windows 11 Smart App Control.
+
+## Quick Facts
+- Developer: Atul Jain (`byAtulJain`)
+- Platform: Windows 10 & Windows 11 (x64)
+- Price: Free (MIT Open Source)
+- Microsoft Store Product ID: `9NHWCJW7F17T`
+- Current Release: `v1.1.1`

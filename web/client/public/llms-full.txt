@@ -1,0 +1,51 @@
+# Nook Notch — Complete Product Reference
+
+## Summary
+Nook Notch is a free, open-source, local-first Dynamic Island style productivity notch for Windows 10 and Windows 11 (x64), created by Atul Jain (`byAtulJain`). It is distributed as an officially Microsoft-signed MSIX package on the Microsoft Store (`9NHWCJW7F17T`) so it installs cleanly with Windows 11 Smart App Control enabled, and its full source code is published under the MIT license on GitHub (`https://github.com/byAtulJain/nook`).
+
+## Architecture & Window Behavior
+- Uses a native Win32 C# companion bridge (`nook-bridge.exe`) with `SetWindowRgn` exact hit-mask clipping and `WS_EX_NOACTIVATE` so clicks outside the visible pill pass straight through to Windows and browser tabs are never blocked.
+- Supports 3-way monitor edge docking:
+  - **Top edge** (default horizontal Dynamic Island pill: `236×34` compact, `384×34` dual music+focus bar, `584×288` expanded drawer)
+  - **Left & Right edges** (vertical side drawers: `40×156` compact, `44×228` dual music+focus bar, `336×528` expanded vertical drawer)
+- Starts Notch-only on Windows boot without popping open the Companion Dashboard window.
+- Built-in native Microsoft Store update checker (`Windows.Services.Store.StoreContext`) alerts Store users when a newer version is available.
+
+## Four Built-In Modes
+1. **Clipboard Vault (`Ctrl+Alt+1`):** Captures copied text, URLs, code snippets, images (with thumbnails), and file paths locally. Deduplicates repeated copies, protects pinned items, and supports 2-key continuous-hold instant paste (`Alt+1`, `Alt+2`, `Alt+3`) into whichever Windows app is active.
+2. **Workspace & Capture (`Ctrl+Alt+2`):** Provides 5 quick actions (Region Snip, Fullscreen Capture, Screen Pixel HEX Color Picker, Quick Captures Folder, Lock Workstation), live open-window switcher, and customizable pinned app launcher.
+3. **Focus & Media Hub (`Ctrl+Alt+3`):** Combines a customizable Pomodoro focus/break countdown timer with native Windows SMTC media controls (play/pause/previous/next + live album artwork poster), master volume slider, and instant speaker/microphone mute toggles. When both music and a focus timer run simultaneously, the compact notch automatically widens to show both together.
+4. **Tasks Checklist (`Ctrl+Alt+4`):** Lets users add, edit inline, complete, delete, and clear tasks directly inside the Notch without leaving their current app, synced in real time with the Companion Dashboard.
+
+## Default Global Shortcuts
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+Alt` | Show or hide the Notch |
+| `Alt+1` / `Alt+2` / `Alt+3` | Instant paste Clipboard Vault slot #1, #2, or #3 |
+| `Ctrl+Alt+1` | Open Mode 1 — Clipboard Vault |
+| `Ctrl+Alt+2` | Open Mode 2 — Workspace & Capture |
+| `Ctrl+Alt+3` | Open Mode 3 — Focus & Media Hub |
+| `Ctrl+Alt+4` | Open Mode 4 — Tasks Checklist |
+| `Ctrl+Alt+Left` | Dock Notch to Left screen edge |
+| `Ctrl+Alt+Up` | Dock Notch to Top screen edge |
+| `Ctrl+Alt+Right` | Dock Notch to Right screen edge |
+| `Esc` | Cancel active capture or inline edit |
+
+All global shortcuts can be customized or paused from the Companion Dashboard or System Tray.
+
+## Privacy & Trust
+- **Desktop Application:** 100% local-first. Stores settings, clipboard history, and tasks solely on the user's PC under `%APPDATA%\nook\`. Zero accounts, zero cloud sync, zero clipboard uploads, and zero telemetry in the desktop software.
+- **Website (`https://nooknotch.site`):** Uses Google Analytics 4 strictly for aggregate website traffic and download-button metrics, separate from the offline desktop app.
+
+## Frequently Asked Questions
+- **Is there a Dynamic Island notch app for Windows 11?** Yes — Nook Notch brings a free, local-first Dynamic Island style notch to Windows 10 and Windows 11 with clipboard history, capture tools, Pomodoro timer, live media controls, and inline tasks.
+- **Does it work with Windows 11 Smart App Control?** Yes — Nook Notch is distributed as an officially Microsoft-signed MSIX package via the Microsoft Store (`9NHWCJW7F17T`).
+- **Does my clipboard history leave my PC?** Never. Everything in the desktop app stays strictly on your local Windows drive.
+- **Can I move the notch to the left or right side of my screen?** Yes — press `Ctrl+Alt+Left`, `Ctrl+Alt+Up`, or `Ctrl+Alt+Right` or switch edges from the Notch header, System Tray, or Dashboard.
+- **Is Nook Notch free?** Yes — 100% free on the Microsoft Store and MIT open source on GitHub.
+
+## Distribution & Links
+- Official Website: https://nooknotch.site/
+- Microsoft Store: https://apps.microsoft.com/detail/9NHWCJW7F17T
+- GitHub Source Code: https://github.com/byAtulJain/nook
+- GitHub Releases (MSIX, NSIS Installer, Portable EXE, SHA256SUMS): https://github.com/byAtulJain/nook/releases/latest

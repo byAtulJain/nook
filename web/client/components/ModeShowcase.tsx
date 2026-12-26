@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { trackEvent } from '../lib/analytics';
 
 interface ModeShowcaseProps {
   onScrollToY: (y: number) => void;
@@ -171,8 +172,12 @@ export const ModeShowcase: React.FC<ModeShowcaseProps> = ({ onScrollToY }) => {
   }, [activeIndex]);
 
   const handleSelectMode = useCallback(
-    (index: number) => {
+    (index: number, method: 'pill' | 'arrow' = 'pill') => {
       const clamped = Math.min(MODE_FRAMES.length - 1, Math.max(0, index));
+      trackEvent('mode_showcase_select', {
+        mode: MODE_FRAMES[clamped].id,
+        method,
+      });
       const st = triggerRef.current;
       if (st && window.innerWidth >= 1024) {
         const fraction = clamped / (MODE_FRAMES.length - 1);
@@ -212,7 +217,7 @@ export const ModeShowcase: React.FC<ModeShowcaseProps> = ({ onScrollToY }) => {
                   className="modes-arrow-btn"
                   aria-label="Previous mode"
                   disabled={activeIndex === 0}
-                  onClick={() => handleSelectMode(activeIndex - 1)}
+                  onClick={() => handleSelectMode(activeIndex - 1, 'arrow')}
                 >
                   <ChevronLeft size={16} aria-hidden="true" />
                 </button>
@@ -221,7 +226,7 @@ export const ModeShowcase: React.FC<ModeShowcaseProps> = ({ onScrollToY }) => {
                   className="modes-arrow-btn"
                   aria-label="Next mode"
                   disabled={activeIndex === MODE_FRAMES.length - 1}
-                  onClick={() => handleSelectMode(activeIndex + 1)}
+                  onClick={() => handleSelectMode(activeIndex + 1, 'arrow')}
                 >
                   <ChevronRight size={16} aria-hidden="true" />
                 </button>
@@ -243,7 +248,7 @@ export const ModeShowcase: React.FC<ModeShowcaseProps> = ({ onScrollToY }) => {
                     role="tab"
                     aria-selected={isActive}
                     className={`mode-pill${isActive ? ' is-active' : ''}`}
-                    onClick={() => handleSelectMode(index)}
+                    onClick={() => handleSelectMode(index, 'pill')}
                   >
                     {frame.title}
                   </button>

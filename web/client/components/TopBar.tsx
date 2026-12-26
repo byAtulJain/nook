@@ -14,6 +14,7 @@ import {
   SkipForward,
   X,
 } from 'lucide-react';
+import { trackDownloadClick, trackEvent } from '../lib/analytics';
 import { NOOK_LINKS } from '../lib/links';
 
 export type NotchModeId = 1 | 2 | 3 | 4;
@@ -134,12 +135,14 @@ export const TopBar: React.FC<TopBarProps> = ({ onNavigate }) => {
 
   const handleCopySlot = (slot: number) => {
     setCopiedSlot(slot);
+    trackEvent('interactive_notch_action', { action: 'clip_copy', slot });
     window.setTimeout(() => {
       setCopiedSlot((curr) => (curr === slot ? null : curr));
     }, 1400);
   };
 
   const handleToggleTask = (id: number) => {
+    trackEvent('interactive_notch_action', { action: 'task_toggle', task_id: id });
     setTasks((prev) =>
       prev.map((t) => (t.id === id ? { ...t, done: !t.done } : t)),
     );
@@ -179,7 +182,13 @@ export const TopBar: React.FC<TopBarProps> = ({ onNavigate }) => {
               className="notch-pill-trigger"
               aria-expanded={open}
               aria-controls="live-notch-popover"
-              onClick={() => setOpen((prev) => !prev)}
+              onClick={() => {
+                setOpen((prev) => {
+                  const next = !prev;
+                  trackEvent('interactive_notch_toggle', { action: next ? 'open' : 'close' });
+                  return next;
+                });
+              }}
             >
               <span className="sr-only">Open live notch preview </span>
               <span className="notch-pill-track">Midnight Vinyl</span>
@@ -214,6 +223,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onNavigate }) => {
               target="_blank"
               rel="noopener noreferrer"
               className="topbar-download"
+              onClick={() => trackDownloadClick('topbar', 'microsoft_store')}
             >
               Download Free
             </a>
@@ -246,7 +256,12 @@ export const TopBar: React.FC<TopBarProps> = ({ onNavigate }) => {
                       role="tab"
                       aria-selected={active}
                       className={`notch-mode-tab${active ? ' is-active' : ''}`}
-                      onClick={() => setMode(tab.id)}
+                      onClick={() => {
+                        setMode(tab.id);
+                        trackEvent('interactive_notch_mode', {
+                          mode: tab.label.toLowerCase(),
+                        });
+                      }}
                     >
                       <span>{tab.label}</span>
                     </button>

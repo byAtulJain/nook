@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { trackDownloadClick, trackEvent } from '../lib/analytics';
 import { NOOK_LINKS } from '../lib/links';
 
 interface PasteSlot {
@@ -40,7 +41,10 @@ export const HighlightsSection: React.FC = () => {
                       role="tab"
                       aria-selected={isActive}
                       className={`paste-slot-btn${isActive ? ' is-active' : ''}`}
-                      onClick={() => setSelectedSlot(item.slot)}
+                      onClick={() => {
+                        setSelectedSlot(item.slot);
+                        trackEvent('paste_slot_preview', { slot: item.slot });
+                      }}
                     >
                       {item.slot}
                     </button>
@@ -71,6 +75,7 @@ export const HighlightsSection: React.FC = () => {
               target="_blank"
               rel="noopener noreferrer"
               className="pillar-store-link"
+              onClick={() => trackDownloadClick('highlights', 'microsoft_store')}
             >
               Microsoft Store ↗
             </a>

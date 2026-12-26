@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { trackDownloadClick } from '../lib/analytics';
 import { NOOK_LINKS, NOOK_STORE } from '../lib/links';
 
 interface MsStoreBadgeAttributes extends React.HTMLAttributes<HTMLElement> {
@@ -25,12 +26,14 @@ export interface MicrosoftStoreBadgeProps {
   cid?: string;
   theme?: 'dark' | 'light' | 'auto';
   fallbackLabel?: string;
+  analyticsLocation?: 'hero_badge' | 'footer_badge';
 }
 
 export const MicrosoftStoreBadge: React.FC<MicrosoftStoreBadgeProps> = ({
   cid = 'nooknotch-site',
   theme = 'dark',
   fallbackLabel = 'Get on Microsoft Store',
+  analyticsLocation = 'hero_badge',
 }) => {
   const [badgeReady, setBadgeReady] = useState<boolean>(
     () => typeof window !== 'undefined' && Boolean(window.customElements?.get('ms-store-badge')),
@@ -63,6 +66,7 @@ export const MicrosoftStoreBadge: React.FC<MicrosoftStoreBadgeProps> = ({
         target="_blank"
         rel="noopener noreferrer"
         className="btn-primary ms-badge-fallback"
+        onClick={() => trackDownloadClick(analyticsLocation, 'microsoft_store')}
       >
         {fallbackLabel}
       </a>
@@ -81,6 +85,7 @@ export const MicrosoftStoreBadge: React.FC<MicrosoftStoreBadgeProps> = ({
       animation="off"
       cid={cid}
       data-cursor-primary="true"
+      onClick={() => trackDownloadClick(analyticsLocation, 'microsoft_store')}
     />
   );
 };

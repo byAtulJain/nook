@@ -1,0 +1,21 @@
+{
+  "name": "Nook Notch",
+  "short_name": "Nook Notch",
+  "description": "Free, local-first dynamic notch utility for Windows 10 and Windows 11.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080808",
+  "theme_color": "#080808",
+  "icons": [
+    {
+      "src": "/media/nook-mascot.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    },
+    {
+      "src": "/media/nook-logo-300.png",
+      "sizes": "300x300",
+      "type": "image/png"
+    }
+  ]
+}

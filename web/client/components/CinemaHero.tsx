@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { trackOutboundClick } from '../lib/analytics';
 import { NOOK_LINKS } from '../lib/links';
 import { MicrosoftStoreBadge } from './MicrosoftStoreBadge';
 
@@ -90,12 +91,17 @@ export const CinemaHero: React.FC = () => {
         </p>
 
         <div className="hero-actions hero-stagger">
-          <MicrosoftStoreBadge cid="nooknotch-hero" fallbackLabel="Download Free" />
+          <MicrosoftStoreBadge
+            cid="nooknotch-hero"
+            fallbackLabel="Download Free"
+            analyticsLocation="hero_badge"
+          />
           <a
             href={NOOK_LINKS.github}
             target="_blank"
             rel="noopener noreferrer"
             className="btn-ghost"
+            onClick={() => trackOutboundClick('hero', 'github')}
           >
             GitHub
           </a>

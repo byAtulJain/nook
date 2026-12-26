@@ -3,33 +3,69 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Nook Notch | The dynamic notch for Windows</title>
+    <title>Nook Notch — Free Dynamic Island Notch for Windows 10 &amp; 11</title>
     <meta
       name="description"
-      content="Clipboard, capture, focus timer, media, and tasks at your Windows top edge. Free, open source, and officially signed on Microsoft Store."
+      content="Nook Notch is a free, open-source Dynamic Island style dynamic notch for Windows 10 and 11. Clipboard vault with Alt+1–3 paste, screen snip &amp; color picker, Pomodoro timer, live media controls, and inline tasks—100% local and Microsoft Store signed."
     />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <meta name="author" content="Atul Jain (byAtulJain)" />
     <meta name="theme-color" content="#080808" />
     <link rel="canonical" href="https://nooknotch.site/" />
+    <link rel="alternate" hreflang="en" href="https://nooknotch.site/" />
+    <link rel="alternate" hreflang="x-default" href="https://nooknotch.site/" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link
+      rel="alternate"
+      type="text/plain"
+      title="LLMs.txt"
+      href="https://nooknotch.site/llms.txt"
+    />
+
+    <!-- Open Graph -->
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:site_name" content="Nook Notch" />
     <meta property="og:url" content="https://nooknotch.site/" />
-    <meta property="og:title" content="Nook Notch | The dynamic notch for Windows" />
+    <meta
+      property="og:title"
+      content="Nook Notch — Free Dynamic Island Notch for Windows 10 &amp; 11"
+    />
     <meta
       property="og:description"
-      content="Clipboard, capture, focus timer, media, and tasks at your Windows top edge. Free, open source, and officially signed on Microsoft Store."
+      content="Clipboard vault, screen capture, Pomodoro focus timer, live media controls, and tasks docked at your Windows top, left, or right edge. Free, open source, and Microsoft Store signed."
     />
     <meta property="og:image" content="https://nooknotch.site/media/hero-laptop-studio.png" />
     <meta property="og:image:width" content="1920" />
     <meta property="og:image:height" content="1080" />
+    <meta
+      property="og:image:alt"
+      content="Nook Notch dynamic notch docked seamlessly at the top edge of a Windows 11 laptop"
+    />
+
+    <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Nook Notch | The dynamic notch for Windows" />
+    <meta
+      name="twitter:title"
+      content="Nook Notch — Free Dynamic Island Notch for Windows 10 &amp; 11"
+    />
     <meta
       name="twitter:description"
-      content="Clipboard, capture, focus timer, media, and tasks at your Windows top edge. Free on Microsoft Store."
+      content="Free, local-first Dynamic Island notch for Windows 10 &amp; 11 with clipboard history, snip, focus timer, media controls, and tasks. Signed on Microsoft Store."
     />
     <meta name="twitter:image" content="https://nooknotch.site/media/hero-laptop-studio.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Nook Notch dynamic notch on a Windows 11 laptop"
+    />
+
+    <!-- Icons & Fonts -->
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" href="/media/nook-mascot.png" />
+    <link rel="apple-touch-icon" href="/media/nook-logo-300.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -37,13 +73,182 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/assets/app.css" />
+
+    <!-- Official Microsoft Store Badge & Google Analytics 4 -->
     <script
       type="module"
       src="https://get.microsoft.com/badge/ms-store-badge.bundled.js"
     ></script>
+    <script
+      async
+      src="https://www.googletagmanager.com/gtag/js?id=G-28HFKKCZS6"
+    ></script>
+
+    <!-- Structured Data (SEO, AEO & GEO Knowledge Graph) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://nooknotch.site/#organization",
+            "name": "Nook Notch",
+            "url": "https://nooknotch.site/",
+            "logo": "https://nooknotch.site/media/nook-logo-300.png",
+            "founder": {
+              "@type": "Person",
+              "name": "Atul Jain",
+              "url": "https://github.com/byAtulJain"
+            },
+            "sameAs": [
+              "https://github.com/byAtulJain/nook",
+              "https://apps.microsoft.com/detail/9NHWCJW7F17T"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://nooknotch.site/#website",
+            "url": "https://nooknotch.site/",
+            "name": "Nook Notch",
+            "description": "Official home of Nook Notch, the free local-first dynamic notch utility for Windows 10 and Windows 11.",
+            "publisher": {
+              "@id": "https://nooknotch.site/#organization"
+            },
+            "inLanguage": "en-US"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://nooknotch.site/#software",
+            "name": "Nook Notch",
+            "alternateName": ["Nook", "Nook Dynamic Notch for Windows"],
+            "description": "Free, local-first Dynamic Island style desktop notch for Windows 10 and Windows 11 featuring a clipboard vault with Alt+1–3 instant paste, screen snip and eyedropper color picker, Pomodoro focus timer with live Windows SMTC media controls, inline tasks checklist, and 3-way edge docking (top, left, or right).",
+            "applicationCategory": "UtilitiesApplication",
+            "applicationSubCategory": "Desktop Productivity Utility",
+            "operatingSystem": "Windows 10, Windows 11",
+            "softwareVersion": "1.1.1",
+            "url": "https://nooknotch.site/",
+            "downloadUrl": "https://apps.microsoft.com/detail/9NHWCJW7F17T",
+            "installUrl": "https://apps.microsoft.com/detail/9NHWCJW7F17T",
+            "releaseNotes": "https://github.com/byAtulJain/nook/releases/latest",
+            "license": "https://github.com/byAtulJain/nook/blob/main/LICENSE",
+            "isAccessibleForFree": true,
+            "image": "https://nooknotch.site/media/hero-laptop-studio.png",
+            "screenshot": [
+              "https://nooknotch.site/media/notch-mode1-clipboard.png",
+              "https://nooknotch.site/media/notch-mode2-workspace.png",
+              "https://nooknotch.site/media/notch-mode3-focus.png",
+              "https://nooknotch.site/media/notch-mode4-tasks.png",
+              "https://nooknotch.site/media/dashboard-overview.png"
+            ],
+            "featureList": [
+              "Mode 1 Clipboard Vault with Alt+1, Alt+2, and Alt+3 instant paste",
+              "Mode 2 Workspace with region snip, fullscreen capture, pixel color picker, and pinned app launcher",
+              "Mode 3 Focus & Media Hub with Pomodoro timer, live Windows SMTC album art, volume slider, and mic mute",
+              "Mode 4 Tasks Checklist with inline editing synced with the Companion Dashboard",
+              "3-way edge docking to Top, Left, or Right monitor edges with Ctrl+Alt+Left/Up/Right",
+              "100% local-first privacy with zero telemetry in the desktop app",
+              "Microsoft Store signed MSIX package compatible with Windows 11 Smart App Control"
+            ],
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD",
+              "availability": "https://schema.org/InStock",
+              "url": "https://apps.microsoft.com/detail/9NHWCJW7F17T"
+            },
+            "author": {
+              "@type": "Person",
+              "name": "Atul Jain",
+              "url": "https://github.com/byAtulJain"
+            },
+            "publisher": {
+              "@id": "https://nooknotch.site/#organization"
+            },
+            "sameAs": [
+              "https://apps.microsoft.com/detail/9NHWCJW7F17T",
+              "https://github.com/byAtulJain/nook"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://nooknotch.site/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Is there a Dynamic Island notch app for Windows 11?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Nook Notch brings a free, local-first Dynamic Island style notch to Windows 10 and Windows 11 with a clipboard vault, screenshot & color picker, Pomodoro focus timer, live Spotify/media controls, and inline tasks."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does it work with Windows 11 Smart App Control?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Nook Notch is packaged as an official Microsoft Store MSIX app signed by Microsoft, so it installs and updates cleanly on Windows 10 and 11 with Smart App Control enabled."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does my clipboard history leave my PC?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Never. Clipboard items, screenshots, tasks, and preferences stay strictly on your local Windows drive. The desktop app has no accounts, cloud sync, or telemetry."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I move the notch to the left or right side of my screen?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Press Ctrl+Alt+Left, Ctrl+Alt+Up, or Ctrl+Alt+Right (or use the Notch header, System Tray, or Dashboard) to dock Nook to the top, left, or right edge of your monitor."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Will the notch block browser tabs at the top of my screen?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Nook uses a native Win32 region mask so clicks outside the visible pill pass directly to the window underneath, and you can hide or show it anytime with Ctrl+Alt."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is Nook Notch free and open source?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Nook Notch is completely free on the Microsoft Store and open source under the MIT license on GitHub."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:760px;margin:48px auto;padding:0 24px;color:#f5f3ee;font-family:system-ui,sans-serif;line-height:1.6;">
+        <h1>Nook Notch — The dynamic notch for Windows 10 &amp; 11</h1>
+        <p>
+          Nook Notch is a free, open-source, local-first Dynamic Island style desktop notch utility for
+          Windows 10 and Windows 11. Officially signed and distributed on the
+          <a href="https://apps.microsoft.com/detail/9NHWCJW7F17T" style="color:#d4623b;">Microsoft Store</a>
+          and open source on
+          <a href="https://github.com/byAtulJain/nook" style="color:#d4623b;">GitHub</a>.
+        </p>
+        <h2>Four Built-In Modes</h2>
+        <ul>
+          <li><strong>Clipboard (Ctrl+Alt+1):</strong> Recent text, links, code, images, and files with instant Alt+1–3 paste.</li>
+          <li><strong>Workspace (Ctrl+Alt+2):</strong> Region snip, fullscreen screenshot, pixel color picker, open window switcher, and pinned apps.</li>
+          <li><strong>Focus &amp; Media (Ctrl+Alt+3):</strong> Pomodoro timer beside live Windows SMTC music playback, album art, volume slider, and mic mute.</li>
+          <li><strong>Tasks (Ctrl+Alt+4):</strong> Quick inline to-do checklist synced with the Companion Dashboard.</li>
+        </ul>
+        <p>Dock to the Top, Left, or Right edge anytime with Ctrl+Alt+Up, Ctrl+Alt+Left, or Ctrl+Alt+Right, or toggle visibility with Ctrl+Alt.</p>
+      </main>
+    </noscript>
     <script type="module" src="/assets/app.js"></script>
   </body>
 </html>

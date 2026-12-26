@@ -72,12 +72,20 @@ describe('Nook Notch Web REST API', () => {
     assert.ok(!Number.isNaN(Date.parse(body.timestamp)), 'timestamp should be valid ISO date');
   });
 
-  it('CSP header permits official Microsoft Store badge script, SVG, and popup origins', async () => {
+  it('CSP header permits official Microsoft Store badge and Google Analytics 4 origins', async () => {
     const res = await fetch(`${srv.baseUrl}/api/health`);
     assert.equal(res.status, 200);
     const csp = res.headers.get('content-security-policy') || '';
     assert.ok(csp.includes('https://get.microsoft.com'), 'CSP should allow get.microsoft.com');
     assert.ok(csp.includes('https://apps.microsoft.com'), 'CSP should allow apps.microsoft.com');
+    assert.ok(
+      csp.includes('https://www.googletagmanager.com'),
+      'CSP should allow googletagmanager.com for GA4',
+    );
+    assert.ok(
+      csp.includes('https://*.google-analytics.com'),
+      'CSP should allow regional google-analytics.com endpoints for GA4',
+    );
   });
 
   it('GET /api/wishlist returns 6 seeded roadmap items sorted by votes DESC', async () => {
@@ -478,6 +486,38 @@ describe('Nook Notch Web REST API', () => {
         },
       });
       assert.equal(ogRes.status, 200);
+
+      // Verify SEO, AEO & GEO crawl assets are served cleanly
+      for (const [assetPath, expectedToken] of [
+        ['/robots.txt', 'Sitemap: https://nooknotch.site/sitemap.xml'],
+        ['/sitemap.xml', 'https://nooknotch.site/'],
+        ['/llms.txt', '9NHWCJW7F17T'],
+        ['/llms-full.txt', 'Nook Notch'],
+        ['/site.webmanifest', '"Nook Notch"'],
+      ] as const) {
+        const res = await fetch(`${baseUrl}${assetPath}`);
+        assert.equal(res.status, 200, `${assetPath} should return 200`);
+        const text = await res.text();
+        assert.ok(text.includes(expectedToken), `${assetPath} should contain "${expectedToken}"`);
+      }
+
+      // Verify index.html GA4 tag & structured JSON-LD parse validly
+      const indexHtml = readFileSync(resolve(webRoot, 'client/index.html'), 'utf8');
+      assert.ok(
+        indexHtml.includes('https://www.googletagmanager.com/gtag/js?id=G-28HFKKCZS6'),
+        'index.html should load GA4 gtag.js for G-28HFKKCZS6',
+      );
+      const ldMatch = indexHtml.match(
+        /<script type="application\/ld\+json">([\s\S]*?)<\/script>/,
+      );
+      assert.ok(ldMatch, 'index.html should contain JSON-LD structured data');
+      const ldJson = JSON.parse(ldMatch[1]) as { '@graph': Array<{ '@type': string; mainEntity?: unknown[] }> };
+      const types = ldJson['@graph'].map((node) => node['@type']);
+      assert.ok(types.includes('Organization'));
+      assert.ok(types.includes('WebSite'));
+      assert.ok(types.includes('SoftwareApplication'));
+      const faqNode = ldJson['@graph'].find((node) => node['@type'] === 'FAQPage');
+      assert.ok(faqNode && Array.isArray(faqNode.mainEntity) && faqNode.mainEntity.length === 6);
     } finally {
       await new Promise<void>((res, rej) => {
         server.close((err) => (err ? rej(err) : res()));
