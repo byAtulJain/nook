@@ -31,9 +31,13 @@ function isLocalDevHost(): boolean {
 function getGtag(): (...args: GtagCommand) => void {
   window.dataLayer = window.dataLayer || [];
   if (typeof window.gtag !== 'function') {
-    window.gtag = function gtag(...args: GtagCommand) {
-      window.dataLayer?.push(args);
+    // Google gtag.js strictly checks for `[object Arguments]` in `window.dataLayer`
+    // and silently ignores plain JS Arrays produced by `...args` rest parameters.
+    const gtagFn = function gtag() {
+      // eslint-disable-next-line prefer-rest-params
+      window.dataLayer?.push(arguments);
     };
+    window.gtag = gtagFn as (...args: GtagCommand) => void;
   }
   return window.gtag;
 }
