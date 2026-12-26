@@ -5,6 +5,7 @@ export type AdminRange = '7d' | '30d' | '90d' | 'all';
 export interface AdminSessionStatus {
   configured: boolean;
   authenticated: boolean;
+  username?: string;
   ga4Configured: boolean;
   storage: 'postgres' | 'memory';
 }
@@ -156,10 +157,13 @@ export function fetchAdminSession(): Promise<AdminSessionStatus> {
   return adminRequest<AdminSessionStatus>('/api/admin/session');
 }
 
-export function adminLogin(password: string): Promise<{ ok: true; authenticated: true; ga4Configured: boolean }> {
+export function adminLogin(
+  username: string,
+  password: string,
+): Promise<{ ok: true; authenticated: true; username: string; ga4Configured: boolean }> {
   return adminRequest('/api/admin/login', {
     method: 'POST',
-    body: JSON.stringify({ password }),
+    body: JSON.stringify({ username, password }),
   });
 }
 

@@ -18,7 +18,15 @@ export interface AdminRouterOptions {
 }
 
 const loginSchema = z.object({
-  password: z.string({ required_error: 'Password is required.' }).min(1, 'Enter your admin password.').max(200),
+  username: z
+    .string({ required_error: 'Username is required.' })
+    .trim()
+    .min(1, 'Enter your admin username.')
+    .max(120),
+  password: z
+    .string({ required_error: 'Password is required.' })
+    .min(1, 'Enter your admin password.')
+    .max(200),
 });
 
 const rangeSchema = z.enum(ANALYTICS_RANGES);
@@ -101,7 +109,8 @@ export function createAdminRouter(repo: Repository, options: AdminRouterOptions 
   const requireAdmin = (req: Request, res: Response, next: NextFunction): void => {
     if (!auth.isConfigured()) {
       res.status(503).json({
-        error: 'Admin panel is not configured yet. Set ADMIN_PASSWORD in your deployment secrets.',
+        error:
+          'Admin panel is not configured yet. Set ADMIN_USERNAME and ADMIN_PASSWORD in your deployment secrets.',
       });
       return;
     }
@@ -118,6 +127,7 @@ export function createAdminRouter(repo: Repository, options: AdminRouterOptions 
     res.status(200).json({
       configured,
       authenticated,
+      ...(authenticated ? { username: auth.getUsername() } : {}),
       ga4Configured: ga4.isConfigured(),
       storage: repo.storage,
     });
@@ -126,19 +136,22 @@ export function createAdminRouter(repo: Repository, options: AdminRouterOptions 
   router.post('/login', loginLimiter, (req: Request, res: Response): void => {
     if (!auth.isConfigured()) {
       res.status(503).json({
-        error: 'Admin password is not configured on this server (set ADMIN_PASSWORD).',
+        error:
+          'Admin credentials are not configured on this server (set ADMIN_USERNAME and ADMIN_PASSWORD).',
       });
       return;
     }
 
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Enter your admin password.' });
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Enter your admin username and password.',
+      });
       return;
     }
 
-    if (!auth.verifyPassword(parsed.data.password)) {
-      res.status(401).json({ error: 'Incorrect admin password.' });
+    if (!auth.verifyCredentials(parsed.data.username, parsed.data.password)) {
+      res.status(401).json({ error: 'Incorrect username or password.' });
       return;
     }
 
@@ -146,6 +159,7 @@ export function createAdminRouter(repo: Repository, options: AdminRouterOptions 
     res.status(200).json({
       ok: true,
       authenticated: true,
+      username: auth.getUsername(),
       ga4Configured: ga4.isConfigured(),
     });
   });

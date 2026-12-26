@@ -661,11 +661,11 @@ describe('normalizeDatabaseUrl', () => {
 });
 
 describe('Admin Panel API, First-Party Analytics & Security', () => {
-  it('fails closed (503) when ADMIN_PASSWORD is not configured', async () => {
+  it('fails closed (503) when ADMIN_USERNAME or ADMIN_PASSWORD is not configured', async () => {
     const repo = new MemoryRepository();
     await repo.init();
     const app = createApp(repo, {
-      admin: { auth: { password: '' } },
+      admin: { auth: { username: '', password: 'super-secret-admin-pass' } },
     });
     const server: Server = await new Promise((res) => {
       const s = app.listen(0, '127.0.0.1', () => res(s));
@@ -680,9 +680,11 @@ describe('Admin Panel API, First-Party Analytics & Security', () => {
       const sessionBody = (await sessionRes.json()) as {
         configured: boolean;
         authenticated: boolean;
+        username?: string;
       };
       assert.equal(sessionBody.configured, false);
       assert.equal(sessionBody.authenticated, false);
+      assert.equal(sessionBody.username, undefined);
 
       const ovRes = await fetch(`${baseUrl}/api/admin/overview`);
       assert.equal(ovRes.status, 503);
@@ -695,12 +697,16 @@ describe('Admin Panel API, First-Party Analytics & Security', () => {
     }
   });
 
-  it('authenticates via signed HttpOnly cookie, aggregates first-party analytics, manages waitlist/feedback/roadmap, and returns unconfigured GA4 cleanly', async () => {
+  it('authenticates via username + password signed HttpOnly cookie, aggregates first-party analytics, manages waitlist/feedback/roadmap, and returns unconfigured GA4 cleanly', async () => {
     const repo = new MemoryRepository();
     await repo.init();
     const app = createApp(repo, {
       admin: {
-        auth: { password: 'super-secret-admin-pass', secureCookie: false },
+        auth: {
+          username: 'atuljain',
+          password: 'super-secret-admin-pass',
+          secureCookie: false,
+        },
         ga4: { propertyId: '' },
         loginRateLimitMax: 20,
       },
@@ -769,20 +775,30 @@ describe('Admin Panel API, First-Party Analytics & Security', () => {
       const unauthOv = await fetch(`${baseUrl}/api/admin/overview`);
       assert.equal(unauthOv.status, 401);
 
+      const wrongUser = await fetch(`${baseUrl}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'wronguser', password: 'super-secret-admin-pass' }),
+      });
+      assert.equal(wrongUser.status, 401);
+
       const wrongPass = await fetch(`${baseUrl}/api/admin/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: 'wrong-password' }),
+        body: JSON.stringify({ username: 'atuljain', password: 'wrong-password' }),
       });
       assert.equal(wrongPass.status, 401);
 
-      // 3. Valid login returns HttpOnly SameSite=Strict cookie
+      // 3. Valid login returns HttpOnly SameSite=Strict cookie (username is trimmed & case-insensitive)
       const loginRes = await fetch(`${baseUrl}/api/admin/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: 'super-secret-admin-pass' }),
+        body: JSON.stringify({ username: ' AtulJain ', password: 'super-secret-admin-pass' }),
       });
       assert.equal(loginRes.status, 200);
+      const loginBody = (await loginRes.json()) as { ok: boolean; username: string };
+      assert.equal(loginBody.ok, true);
+      assert.equal(loginBody.username, 'atuljain');
       const setCookie = loginRes.headers.get('set-cookie') || '';
       assert.match(setCookie, /nook_admin_session=/);
       assert.match(setCookie, /HttpOnly/i);

@@ -5,6 +5,7 @@ export const ADMIN_COOKIE_NAME = 'nook_admin_session';
 const SESSION_TTL_SEC = 24 * 60 * 60; // 24 hours
 
 export interface AdminAuthConfig {
+  username?: string;
   password?: string;
   sessionSecret?: string;
   secureCookie?: boolean;
@@ -48,11 +49,18 @@ export function parseCookieHeader(header: string | undefined): Record<string, st
 }
 
 export class AdminAuthService {
+  private readonly username: string;
   private readonly password: string;
   private readonly signingKey: Buffer;
   private readonly secureCookie: boolean;
 
   constructor(config: AdminAuthConfig = {}) {
+    const envUsername =
+      typeof config.username === 'string'
+        ? config.username
+        : process.env.ADMIN_USERNAME || '';
+    this.username = envUsername.trim();
+
     const envPassword =
       typeof config.password === 'string'
         ? config.password
@@ -63,7 +71,11 @@ export class AdminAuthService {
       typeof config.sessionSecret === 'string'
         ? config.sessionSecret.trim()
         : (process.env.ADMIN_SESSION_SECRET || '').trim();
-    const seed = envSecret || (this.password ? `nook-admin-hmac::${this.password}` : '');
+    const seed =
+      envSecret ||
+      (this.username && this.password
+        ? `nook-admin-hmac::${this.username.toLowerCase()}::${this.password}`
+        : '');
     this.signingKey = sha256Buf(seed || 'nook-unconfigured-disabled');
     this.secureCookie =
       typeof config.secureCookie === 'boolean'
@@ -72,21 +84,41 @@ export class AdminAuthService {
   }
 
   isConfigured(): boolean {
-    return this.password.length >= 6;
+    return this.username.length >= 2 && this.password.length >= 6;
   }
 
-  verifyPassword(candidate: string): boolean {
-    if (!this.isConfigured() || typeof candidate !== 'string' || candidate.length === 0) {
+  getUsername(): string {
+    return this.username;
+  }
+
+  verifyCredentials(candidateUsername: string, candidatePassword: string): boolean {
+    if (
+      !this.isConfigured() ||
+      typeof candidateUsername !== 'string' ||
+      typeof candidatePassword !== 'string'
+    ) {
       return false;
     }
-    const expectedDigest = sha256Buf(this.password);
-    const actualDigest = sha256Buf(candidate);
-    return timingSafeEqual(expectedDigest, actualDigest);
+    const normalizedUser = candidateUsername.trim().toLowerCase();
+    if (normalizedUser.length === 0 || candidatePassword.length === 0) {
+      return false;
+    }
+
+    const userMatch = timingSafeEqual(
+      sha256Buf(this.username.toLowerCase()),
+      sha256Buf(normalizedUser),
+    );
+    const passMatch = timingSafeEqual(
+      sha256Buf(this.password),
+      sha256Buf(candidatePassword),
+    );
+    return (Number(userMatch) & Number(passMatch)) === 1;
   }
 
   createSessionToken(nowSec = Math.floor(Date.now() / 1000)): string {
     const payload = JSON.stringify({
       sub: 'admin',
+      usr: this.username.toLowerCase(),
       iat: nowSec,
       exp: nowSec + SESSION_TTL_SEC,
     });
@@ -115,9 +147,15 @@ export class AdminAuthService {
     try {
       const parsed = JSON.parse(base64UrlDecode(encodedPayload)) as {
         sub?: string;
+        usr?: string;
         exp?: number;
       };
-      return parsed.sub === 'admin' && typeof parsed.exp === 'number' && parsed.exp > nowSec;
+      return (
+        parsed.sub === 'admin' &&
+        parsed.usr === this.username.toLowerCase() &&
+        typeof parsed.exp === 'number' &&
+        parsed.exp > nowSec
+      );
     } catch {
       return false;
     }

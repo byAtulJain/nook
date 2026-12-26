@@ -52,7 +52,13 @@
 .adm-auth-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+}
+
+.adm-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .adm-field-label {

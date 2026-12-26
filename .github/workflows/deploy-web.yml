@@ -65,6 +65,7 @@ jobs:
       SERVER_PORT: ${{ secrets.SERVER_PORT || vars.SERVER_PORT || '22' }}
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || vars.DEPLOY_PATH || '/home/ubuntu/nook-notch-web' }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
       ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
       ADMIN_SESSION_SECRET: ${{ secrets.ADMIN_SESSION_SECRET }}
       GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID || vars.GA4_PROPERTY_ID || '' }}
@@ -132,6 +133,7 @@ jobs:
             fi
             printf 'APP_PORT=%s\n' "$APP_PORT"
             printf 'USE_HTTPS=%s\n' "$USE_HTTPS"
+            write_env_var 'ADMIN_USERNAME' "${ADMIN_USERNAME:-}"
             write_env_var 'ADMIN_PASSWORD' "${ADMIN_PASSWORD:-}"
             write_env_var 'ADMIN_SESSION_SECRET' "${ADMIN_SESSION_SECRET:-}"
             write_env_var 'GA4_PROPERTY_ID' "${GA4_PROPERTY_ID:-}"

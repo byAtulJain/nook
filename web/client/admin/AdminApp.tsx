@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  User,
 } from 'lucide-react';
 import type { FeedbackTopic, WishlistItem, WishlistStatus } from '../lib/api';
 import {
@@ -249,6 +250,7 @@ export const AdminApp: React.FC = () => {
   const [session, setSession] = useState<AdminSessionStatus | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
 
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
@@ -324,11 +326,13 @@ export const AdminApp: React.FC = () => {
     setLoginError(null);
     setLoginBusy(true);
     try {
-      const res = await adminLogin(password);
+      const res = await adminLogin(username, password);
+      setUsername('');
       setPassword('');
       setSession((prev) => ({
         configured: true,
         authenticated: true,
+        username: res.username,
         ga4Configured: res.ga4Configured,
         storage: prev?.storage ?? 'postgres',
       }));
@@ -462,38 +466,60 @@ export const AdminApp: React.FC = () => {
 
           {session && !session.configured ? (
             <div className="adm-alert is-warn">
-              <strong>Admin password not configured yet.</strong>
+              <strong>Admin credentials not configured yet.</strong>
               <p>
-                Add an <code>ADMIN_PASSWORD</code> secret (at least 6 characters) to your GitHub
-                repository secrets and re-run <code>Web CI &amp; Deploy</code> to enable sign-in.
+                Add both <code>ADMIN_USERNAME</code> (at least 2 characters) and{' '}
+                <code>ADMIN_PASSWORD</code> (at least 6 characters) to your GitHub repository
+                secrets and re-run <code>Web CI &amp; Deploy</code> to enable sign-in.
               </p>
             </div>
           ) : (
             <form className="adm-auth-form" onSubmit={(e) => void handleLoginSubmit(e)}>
-              <label htmlFor="adm-password" className="adm-field-label">
-                Admin password
-              </label>
-              <div className="adm-pass-wrap">
-                <Lock size={15} className="adm-pass-icon" aria-hidden="true" />
-                <input
-                  id="adm-password"
-                  type={showPassword ? 'text' : 'password'}
-                  className="adm-input"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter admin password"
-                  autoComplete="current-password"
-                  autoFocus
-                  required
-                />
-                <button
-                  type="button"
-                  className="adm-icon-ghost"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
+              <div className="adm-field-group">
+                <label htmlFor="adm-username" className="adm-field-label">
+                  Username
+                </label>
+                <div className="adm-pass-wrap">
+                  <User size={15} className="adm-pass-icon" aria-hidden="true" />
+                  <input
+                    id="adm-username"
+                    type="text"
+                    className="adm-input"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Enter admin username"
+                    autoComplete="username"
+                    autoFocus
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="adm-field-group">
+                <label htmlFor="adm-password" className="adm-field-label">
+                  Password
+                </label>
+                <div className="adm-pass-wrap">
+                  <Lock size={15} className="adm-pass-icon" aria-hidden="true" />
+                  <input
+                    id="adm-password"
+                    type={showPassword ? 'text' : 'password'}
+                    className="adm-input"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter admin password"
+                    autoComplete="current-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="adm-icon-ghost"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
               </div>
 
               {loginError && <div className="adm-alert is-error">{loginError}</div>}
