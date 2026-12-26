@@ -47,8 +47,50 @@ function getGtag(): (...args: GtagCommand) => void {
  * so Helmet's strict `script-src` CSP remains intact. Automatically suppresses live
  * network beacons on localhost/127.0.0.1 unless `?ga_debug=1` is present.
  */
+function sendFirstPartyBeacon(eventName: string, meta?: AnalyticsParams): void {
+  if (typeof window === 'undefined') return;
+  const pathname = window.location.pathname || '/';
+  if (pathname.startsWith('/admin')) return;
+
+  const cleanMeta: Record<string, string | number | boolean> = {};
+  if (meta) {
+    for (const [k, v] of Object.entries(meta)) {
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+        cleanMeta[k] = v;
+      }
+    }
+  }
+
+  const body = JSON.stringify({
+    eventName,
+    path: pathname,
+    referrer: document.referrer || undefined,
+    meta: cleanMeta,
+  });
+
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      const blob = new Blob([body], { type: 'application/json' });
+      const queued = navigator.sendBeacon('/api/analytics/event', blob);
+      if (queued) return;
+    }
+  } catch {
+    // Fall through to keepalive fetch
+  }
+
+  void fetch('/api/analytics/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+    keepalive: true,
+  }).catch(() => {});
+}
+
 export function initAnalytics(): void {
   if (analyticsInitialized || typeof window === 'undefined') {
+    return;
+  }
+  if ((window.location.pathname || '/').startsWith('/admin')) {
     return;
   }
   analyticsInitialized = true;
@@ -64,10 +106,13 @@ export function initAnalytics(): void {
     anonymize_ip: true,
     transport_type: 'beacon',
   });
+
+  sendFirstPartyBeacon('page_view');
 }
 
 export function trackEvent(eventName: string, params?: AnalyticsParams): void {
   if (typeof window === 'undefined') return;
+  if ((window.location.pathname || '/').startsWith('/admin')) return;
   if (!analyticsInitialized) {
     initAnalytics();
   }
@@ -82,6 +127,7 @@ export function trackEvent(eventName: string, params?: AnalyticsParams): void {
   }
 
   getGtag()('event', eventName, cleaned);
+  sendFirstPartyBeacon(eventName, cleaned);
 }
 
 export function trackDownloadClick(

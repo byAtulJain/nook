@@ -11,6 +11,10 @@ services:
       PORT: 3000
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       USE_HTTPS: ${USE_HTTPS:-false}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:-}
+      GA4_PROPERTY_ID: ${GA4_PROPERTY_ID:-}
+      GA4_SERVICE_ACCOUNT_JSON: ${GA4_SERVICE_ACCOUNT_JSON:-}
     ports:
       # Bound strictly to localhost behind Nginx/Caddy HTTPS reverse proxy (https://nooknotch.site).
       - "127.0.0.1:${APP_PORT:-3000}:3000"

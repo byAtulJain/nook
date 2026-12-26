@@ -2,15 +2,71 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Pool } from 'pg';
 import type {
+  AdminAnalyticsOverview,
+  AnalyticsBreakdownRow,
+  AnalyticsDailyPoint,
+  AnalyticsRange,
+  AnalyticsRecentEvent,
   CreateFeedbackInput,
   CreateWishlistInput,
+  FeedbackEntry,
+  RecordAnalyticsEventInput,
   Repository,
   ToggleUpvoteResult,
   WaitlistResult,
+  WaitlistSubscriber,
   WishlistCategory,
   WishlistItem,
   WishlistStatus,
 } from './types';
+
+const SECTION_FUNNEL_ORDER = [
+  'top',
+  'modes',
+  'highlights',
+  'shortcuts',
+  'faq',
+  'footer',
+] as const;
+
+function rangeStartDate(range: AnalyticsRange, nowMs = Date.now()): Date | null {
+  if (range === 'all') return null;
+  const days = range === '7d' ? 7 : range === '30d' ? 30 : 90;
+  return new Date(nowMs - days * 24 * 60 * 60 * 1000);
+}
+
+function buildEmptyDailySeries(range: AnalyticsRange, nowMs = Date.now()): Map<string, AnalyticsDailyPoint> {
+  const days = range === '7d' ? 7 : range === '30d' ? 30 : range === '90d' ? 90 : 30;
+  const map = new Map<string, AnalyticsDailyPoint>();
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(nowMs - i * 24 * 60 * 60 * 1000);
+    const key = d.toISOString().slice(0, 10);
+    map.set(key, {
+      date: key,
+      pageViews: 0,
+      uniqueVisitors: 0,
+      downloadClicks: 0,
+    });
+  }
+  return map;
+}
+
+function toIsoDate(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : String(value);
+}
+
+function sanitizeMetaRecord(raw: unknown): Record<string, string | number | boolean> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const out: Record<string, string | number | boolean> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+      out[k] = v;
+    }
+  }
+  return out;
+}
 
 interface SeedDefinition {
   slug: string;
@@ -447,6 +503,31 @@ export class PostgresRepository implements Repository {
     return { alreadySubscribed: result.rowCount === 0 };
   }
 
+  async listWaitlistSubscribers(): Promise<WaitlistSubscriber[]> {
+    const result = await this.pool.query<{
+      id: number;
+      email: string;
+      createdAt: Date | string;
+    }>(
+      `
+      SELECT id, email, created_at AS "createdAt"
+      FROM waitlist_subscribers
+      ORDER BY created_at DESC, id DESC
+      LIMIT 1000
+      `,
+    );
+    return result.rows.map((row) => ({
+      id: Number(row.id),
+      email: row.email,
+      createdAt: toIsoDate(row.createdAt),
+    }));
+  }
+
+  async deleteWaitlistSubscriber(id: number): Promise<boolean> {
+    const res = await this.pool.query('DELETE FROM waitlist_subscribers WHERE id = $1', [id]);
+    return (res.rowCount ?? 0) > 0;
+  }
+
   async createFeedback(input: CreateFeedbackInput): Promise<{ id: number }> {
     const result = await this.pool.query<{ id: number }>(
       `
@@ -457,6 +538,365 @@ export class PostgresRepository implements Repository {
       [input.name, input.email, input.topic, input.message],
     );
     return { id: Number(result.rows[0].id) };
+  }
+
+  async listFeedbackEntries(): Promise<FeedbackEntry[]> {
+    const result = await this.pool.query<{
+      id: number;
+      name: string | null;
+      email: string | null;
+      topic: FeedbackEntry['topic'];
+      message: string;
+      createdAt: Date | string;
+    }>(
+      `
+      SELECT id, name, email, topic, message, created_at AS "createdAt"
+      FROM feedback_entries
+      ORDER BY created_at DESC, id DESC
+      LIMIT 500
+      `,
+    );
+    return result.rows.map((row) => ({
+      id: Number(row.id),
+      name: row.name,
+      email: row.email,
+      topic: row.topic,
+      message: row.message,
+      createdAt: toIsoDate(row.createdAt),
+    }));
+  }
+
+  async deleteFeedbackEntry(id: number): Promise<boolean> {
+    const res = await this.pool.query('DELETE FROM feedback_entries WHERE id = $1', [id]);
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async updateWishlistStatus(itemId: number, status: WishlistStatus): Promise<WishlistItem | null> {
+    const result = await this.pool.query<WishlistRow>(
+      `
+      WITH updated AS (
+        UPDATE wishlist_items
+        SET status = $2
+        WHERE id = $1
+        RETURNING id, title, description, category, status, author_name, created_at
+      )
+      SELECT
+        u.id,
+        u.title,
+        u.description,
+        u.category,
+        u.status,
+        u.author_name AS "authorName",
+        u.created_at AS "createdAt",
+        COUNT(wv.voter_hash)::int AS votes,
+        false AS voted
+      FROM updated u
+      LEFT JOIN wishlist_votes wv ON wv.item_id = u.id
+      GROUP BY u.id, u.title, u.description, u.category, u.status, u.author_name, u.created_at
+      `,
+      [itemId, status],
+    );
+    if (result.rowCount === 0) return null;
+    return mapWishlistRow(result.rows[0]);
+  }
+
+  async deleteWishlistItem(itemId: number): Promise<boolean> {
+    const res = await this.pool.query('DELETE FROM wishlist_items WHERE id = $1', [itemId]);
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async recordAnalyticsEvent(input: RecordAnalyticsEventInput): Promise<void> {
+    await this.pool.query(
+      `
+      INSERT INTO analytics_events (
+        event_name,
+        visitor_hash,
+        path,
+        referrer_host,
+        device_type,
+        os_name,
+        browser_name,
+        country_code,
+        meta
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+      `,
+      [
+        input.eventName,
+        input.visitorHash,
+        input.path,
+        input.referrerHost,
+        input.deviceType,
+        input.osName,
+        input.browserName,
+        input.countryCode,
+        JSON.stringify(input.meta ?? {}),
+      ],
+    );
+  }
+
+  async getAnalyticsOverview(range: AnalyticsRange): Promise<AdminAnalyticsOverview> {
+    const start = rangeStartDate(range);
+    const whereClause = start ? 'WHERE created_at >= $1' : '';
+    const params = start ? [start] : [];
+
+    const [
+      summaryRes,
+      last24hRes,
+      countsRes,
+      dailyRes,
+      downloadsRes,
+      eventsRes,
+      funnelRes,
+      referrersRes,
+      devicesRes,
+      osRes,
+      browsersRes,
+      recentRes,
+    ] = await Promise.all([
+      this.pool.query<{
+        pageViews: number;
+        uniqueVisitors: number;
+        downloadClicks: number;
+        totalEvents: number;
+      }>(
+        `
+        SELECT
+          COUNT(*) FILTER (WHERE event_name = 'page_view')::int AS "pageViews",
+          COUNT(DISTINCT visitor_hash)::int AS "uniqueVisitors",
+          COUNT(*) FILTER (WHERE event_name = 'download_click')::int AS "downloadClicks",
+          COUNT(*)::int AS "totalEvents"
+        FROM analytics_events
+        ${whereClause}
+        `,
+        params,
+      ),
+      this.pool.query<{ viewsLast24h: number }>(
+        `
+        SELECT COUNT(*)::int AS "viewsLast24h"
+        FROM analytics_events
+        WHERE event_name = 'page_view'
+          AND created_at >= NOW() - INTERVAL '24 hours'
+        `,
+      ),
+      this.pool.query<{
+        waitlistCount: number;
+        feedbackCount: number;
+        wishlistCount: number;
+      }>(
+        `
+        SELECT
+          (SELECT COUNT(*)::int FROM waitlist_subscribers) AS "waitlistCount",
+          (SELECT COUNT(*)::int FROM feedback_entries) AS "feedbackCount",
+          (SELECT COUNT(*)::int FROM wishlist_items) AS "wishlistCount"
+        `,
+      ),
+      this.pool.query<{
+        date: string;
+        pageViews: number;
+        uniqueVisitors: number;
+        downloadClicks: number;
+      }>(
+        `
+        SELECT
+          TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
+          COUNT(*) FILTER (WHERE event_name = 'page_view')::int AS "pageViews",
+          COUNT(DISTINCT visitor_hash)::int AS "uniqueVisitors",
+          COUNT(*) FILTER (WHERE event_name = 'download_click')::int AS "downloadClicks"
+        FROM analytics_events
+        ${whereClause}
+        GROUP BY 1
+        ORDER BY 1 ASC
+        `,
+        params,
+      ),
+      this.pool.query<{ label: string; count: number }>(
+        `
+        SELECT
+          COALESCE(NULLIF(meta->>'location', ''), 'unknown') AS label,
+          COUNT(*)::int AS count
+        FROM analytics_events
+        ${whereClause ? `${whereClause} AND` : 'WHERE'} event_name = 'download_click'
+        GROUP BY 1
+        ORDER BY count DESC, label ASC
+        LIMIT 12
+        `,
+        params,
+      ),
+      this.pool.query<{ label: string; count: number }>(
+        `
+        SELECT event_name AS label, COUNT(*)::int AS count
+        FROM analytics_events
+        ${whereClause}
+        GROUP BY event_name
+        ORDER BY count DESC, label ASC
+        LIMIT 12
+        `,
+        params,
+      ),
+      this.pool.query<{ label: string; count: number }>(
+        `
+        SELECT
+          COALESCE(NULLIF(meta->>'section', ''), 'unknown') AS label,
+          COUNT(DISTINCT visitor_hash)::int AS count
+        FROM analytics_events
+        ${whereClause ? `${whereClause} AND` : 'WHERE'} event_name = 'section_view'
+        GROUP BY 1
+        `,
+        params,
+      ),
+      this.pool.query<{ label: string; count: number }>(
+        `
+        SELECT
+          COALESCE(NULLIF(referrer_host, ''), 'Direct / None') AS label,
+          COUNT(*)::int AS count
+        FROM analytics_events
+        ${whereClause ? `${whereClause} AND` : 'WHERE'} event_name = 'page_view'
+        GROUP BY 1
+        ORDER BY count DESC, label ASC
+        LIMIT 10
+        `,
+        params,
+      ),
+      this.pool.query<{ label: string; count: number }>(
+        `
+        SELECT device_type AS label, COUNT(DISTINCT visitor_hash)::int AS count
+        FROM analytics_events
+        ${whereClause}
+        GROUP BY device_type
+        ORDER BY count DESC, label ASC
+        `,
+        params,
+      ),
+      this.pool.query<{ label: string; count: number }>(
+        `
+        SELECT os_name AS label, COUNT(DISTINCT visitor_hash)::int AS count
+        FROM analytics_events
+        ${whereClause}
+        GROUP BY os_name
+        ORDER BY count DESC, label ASC
+        LIMIT 8
+        `,
+        params,
+      ),
+      this.pool.query<{ label: string; count: number }>(
+        `
+        SELECT browser_name AS label, COUNT(DISTINCT visitor_hash)::int AS count
+        FROM analytics_events
+        ${whereClause}
+        GROUP BY browser_name
+        ORDER BY count DESC, label ASC
+        LIMIT 8
+        `,
+        params,
+      ),
+      this.pool.query<{
+        id: number;
+        eventName: string;
+        path: string;
+        referrerHost: string | null;
+        deviceType: AnalyticsRecentEvent['deviceType'];
+        osName: string;
+        browserName: string;
+        countryCode: string | null;
+        meta: unknown;
+        createdAt: Date | string;
+      }>(
+        `
+        SELECT
+          id,
+          event_name AS "eventName",
+          path,
+          referrer_host AS "referrerHost",
+          device_type AS "deviceType",
+          os_name AS "osName",
+          browser_name AS "browserName",
+          country_code AS "countryCode",
+          meta,
+          created_at AS "createdAt"
+        FROM analytics_events
+        ORDER BY created_at DESC, id DESC
+        LIMIT 30
+        `,
+      ),
+    ]);
+
+    const s = summaryRes.rows[0] ?? {
+      pageViews: 0,
+      uniqueVisitors: 0,
+      downloadClicks: 0,
+      totalEvents: 0,
+    };
+    const c = countsRes.rows[0] ?? {
+      waitlistCount: 0,
+      feedbackCount: 0,
+      wishlistCount: 0,
+    };
+    const viewsLast24h = Number(last24hRes.rows[0]?.viewsLast24h ?? 0);
+
+    const seriesMap = buildEmptyDailySeries(range);
+    for (const row of dailyRes.rows) {
+      seriesMap.set(row.date, {
+        date: row.date,
+        pageViews: Number(row.pageViews),
+        uniqueVisitors: Number(row.uniqueVisitors),
+        downloadClicks: Number(row.downloadClicks),
+      });
+    }
+    const dailySeries = Array.from(seriesMap.values()).sort((a, b) =>
+      a.date.localeCompare(b.date),
+    );
+
+    const funnelLookup = new Map(funnelRes.rows.map((r) => [r.label, Number(r.count)]));
+    const sectionFunnel: AnalyticsBreakdownRow[] = SECTION_FUNNEL_ORDER.map((section) => ({
+      label: section,
+      count: funnelLookup.get(section) ?? 0,
+    }));
+
+    const pageViews = Number(s.pageViews);
+    const downloadClicks = Number(s.downloadClicks);
+    const conversionRate =
+      pageViews > 0 ? Math.round((downloadClicks / pageViews) * 1000) / 10 : 0;
+
+    return {
+      range,
+      generatedAt: new Date().toISOString(),
+      storage: this.storage,
+      summary: {
+        pageViews,
+        uniqueVisitors: Number(s.uniqueVisitors),
+        downloadClicks,
+        conversionRate,
+        totalEvents: Number(s.totalEvents),
+        waitlistCount: Number(c.waitlistCount),
+        feedbackCount: Number(c.feedbackCount),
+        wishlistCount: Number(c.wishlistCount),
+        viewsLast24h,
+      },
+      dailySeries,
+      downloadByLocation: downloadsRes.rows.map((r) => ({
+        label: r.label,
+        count: Number(r.count),
+      })),
+      topEvents: eventsRes.rows.map((r) => ({ label: r.label, count: Number(r.count) })),
+      sectionFunnel,
+      topReferrers: referrersRes.rows.map((r) => ({ label: r.label, count: Number(r.count) })),
+      devices: devicesRes.rows.map((r) => ({ label: r.label, count: Number(r.count) })),
+      operatingSystems: osRes.rows.map((r) => ({ label: r.label, count: Number(r.count) })),
+      browsers: browsersRes.rows.map((r) => ({ label: r.label, count: Number(r.count) })),
+      recentEvents: recentRes.rows.map((row) => ({
+        id: Number(row.id),
+        eventName: row.eventName,
+        path: row.path,
+        referrerHost: row.referrerHost,
+        deviceType: row.deviceType,
+        osName: row.osName,
+        browserName: row.browserName,
+        countryCode: row.countryCode,
+        meta: sanitizeMetaRecord(row.meta),
+        createdAt: toIsoDate(row.createdAt),
+      })),
+    };
   }
 }
 
@@ -477,13 +917,27 @@ interface StoredFeedbackRecord extends CreateFeedbackInput {
   createdAt: string;
 }
 
+interface StoredWaitlistRecord {
+  id: number;
+  email: string;
+  createdAt: string;
+}
+
+interface StoredAnalyticsRecord extends RecordAnalyticsEventInput {
+  id: number;
+  createdAt: string;
+}
+
 export class MemoryRepository implements Repository {
   public readonly storage = 'memory' as const;
   private nextWishlistId = 1;
   private nextFeedbackId = 1;
+  private nextWaitlistId = 1;
+  private nextAnalyticsId = 1;
   private readonly items: StoredWishlistRecord[] = [];
-  private readonly subscribers = new Set<string>();
+  private readonly subscribers: StoredWaitlistRecord[] = [];
   private readonly feedback: StoredFeedbackRecord[] = [];
+  private readonly analyticsEvents: StoredAnalyticsRecord[] = [];
   private initialized = false;
 
   constructor() {
@@ -593,13 +1047,42 @@ export class MemoryRepository implements Repository {
     };
   }
 
+  async updateWishlistStatus(itemId: number, status: WishlistStatus): Promise<WishlistItem | null> {
+    const record = this.items.find((entry) => entry.id === itemId);
+    if (!record) return null;
+    record.status = status;
+    return this.toItem(record, '');
+  }
+
+  async deleteWishlistItem(itemId: number): Promise<boolean> {
+    const idx = this.items.findIndex((entry) => entry.id === itemId);
+    if (idx < 0) return false;
+    this.items.splice(idx, 1);
+    return true;
+  }
+
   async addWaitlistSubscriber(email: string): Promise<WaitlistResult> {
     const normalized = email.trim().toLowerCase();
-    if (this.subscribers.has(normalized)) {
+    if (this.subscribers.some((s) => s.email === normalized)) {
       return { alreadySubscribed: true };
     }
-    this.subscribers.add(normalized);
+    this.subscribers.push({
+      id: this.nextWaitlistId++,
+      email: normalized,
+      createdAt: new Date().toISOString(),
+    });
     return { alreadySubscribed: false };
+  }
+
+  async listWaitlistSubscribers(): Promise<WaitlistSubscriber[]> {
+    return [...this.subscribers].sort((a, b) => b.id - a.id);
+  }
+
+  async deleteWaitlistSubscriber(id: number): Promise<boolean> {
+    const idx = this.subscribers.findIndex((entry) => entry.id === id);
+    if (idx < 0) return false;
+    this.subscribers.splice(idx, 1);
+    return true;
   }
 
   async createFeedback(input: CreateFeedbackInput): Promise<{ id: number }> {
@@ -610,6 +1093,167 @@ export class MemoryRepository implements Repository {
       createdAt: new Date().toISOString(),
     });
     return { id };
+  }
+
+  async listFeedbackEntries(): Promise<FeedbackEntry[]> {
+    return [...this.feedback].sort((a, b) => b.id - a.id);
+  }
+
+  async deleteFeedbackEntry(id: number): Promise<boolean> {
+    const idx = this.feedback.findIndex((entry) => entry.id === id);
+    if (idx < 0) return false;
+    this.feedback.splice(idx, 1);
+    return true;
+  }
+
+  async recordAnalyticsEvent(input: RecordAnalyticsEventInput): Promise<void> {
+    this.analyticsEvents.push({
+      ...input,
+      meta: sanitizeMetaRecord(input.meta),
+      id: this.nextAnalyticsId++,
+      createdAt: new Date().toISOString(),
+    });
+    if (this.analyticsEvents.length > 20_000) {
+      this.analyticsEvents.splice(0, this.analyticsEvents.length - 20_000);
+    }
+  }
+
+  async getAnalyticsOverview(range: AnalyticsRange): Promise<AdminAnalyticsOverview> {
+    const nowMs = Date.now();
+    const start = rangeStartDate(range, nowMs);
+    const startMs = start ? start.getTime() : 0;
+    const cutoff24h = nowMs - 24 * 60 * 60 * 1000;
+
+    const filtered = this.analyticsEvents.filter((ev) => Date.parse(ev.createdAt) >= startMs);
+    const uniqueVisitorsSet = new Set<string>();
+    const dayVisitors = new Map<string, Set<string>>();
+    const seriesMap = buildEmptyDailySeries(range, nowMs);
+    const downloadsMap = new Map<string, number>();
+    const eventsMap = new Map<string, number>();
+    const funnelSets = new Map<string, Set<string>>();
+    const referrersMap = new Map<string, number>();
+    const deviceSets = new Map<string, Set<string>>();
+    const osSets = new Map<string, Set<string>>();
+    const browserSets = new Map<string, Set<string>>();
+
+    let pageViews = 0;
+    let downloadClicks = 0;
+    let viewsLast24h = 0;
+
+    for (const ev of this.analyticsEvents) {
+      if (ev.eventName === 'page_view' && Date.parse(ev.createdAt) >= cutoff24h) {
+        viewsLast24h += 1;
+      }
+    }
+
+    const addUnique = (map: Map<string, Set<string>>, key: string, visitor: string) => {
+      let set = map.get(key);
+      if (!set) {
+        set = new Set<string>();
+        map.set(key, set);
+      }
+      set.add(visitor);
+    };
+
+    for (const ev of filtered) {
+      uniqueVisitorsSet.add(ev.visitorHash);
+      eventsMap.set(ev.eventName, (eventsMap.get(ev.eventName) ?? 0) + 1);
+      addUnique(deviceSets, ev.deviceType, ev.visitorHash);
+      addUnique(osSets, ev.osName, ev.visitorHash);
+      addUnique(browserSets, ev.browserName, ev.visitorHash);
+
+      const dayKey = ev.createdAt.slice(0, 10);
+      let dayPoint = seriesMap.get(dayKey);
+      if (!dayPoint) {
+        dayPoint = { date: dayKey, pageViews: 0, uniqueVisitors: 0, downloadClicks: 0 };
+        seriesMap.set(dayKey, dayPoint);
+      }
+      addUnique(dayVisitors, dayKey, ev.visitorHash);
+
+      if (ev.eventName === 'page_view') {
+        pageViews += 1;
+        dayPoint.pageViews += 1;
+        const refKey = ev.referrerHost || 'Direct / None';
+        referrersMap.set(refKey, (referrersMap.get(refKey) ?? 0) + 1);
+      } else if (ev.eventName === 'download_click') {
+        downloadClicks += 1;
+        dayPoint.downloadClicks += 1;
+        const loc = String(ev.meta.location || 'unknown');
+        downloadsMap.set(loc, (downloadsMap.get(loc) ?? 0) + 1);
+      } else if (ev.eventName === 'section_view') {
+        const sec = String(ev.meta.section || 'unknown');
+        addUnique(funnelSets, sec, ev.visitorHash);
+      }
+    }
+
+    for (const [dayKey, set] of dayVisitors) {
+      const point = seriesMap.get(dayKey);
+      if (point) {
+        point.uniqueVisitors = set.size;
+      }
+    }
+
+    const sortRows = (entries: Iterable<[string, number]>, limit = 12): AnalyticsBreakdownRow[] =>
+      Array.from(entries)
+        .map(([label, count]) => ({ label, count }))
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+        .slice(0, limit);
+
+    const sortSetRows = (map: Map<string, Set<string>>, limit = 8): AnalyticsBreakdownRow[] =>
+      sortRows(
+        Array.from(map.entries()).map(([k, v]) => [k, v.size]),
+        limit,
+      );
+
+    const dailySeries = Array.from(seriesMap.values()).sort((a, b) =>
+      a.date.localeCompare(b.date),
+    );
+    const sectionFunnel: AnalyticsBreakdownRow[] = SECTION_FUNNEL_ORDER.map((section) => ({
+      label: section,
+      count: funnelSets.get(section)?.size ?? 0,
+    }));
+    const conversionRate =
+      pageViews > 0 ? Math.round((downloadClicks / pageViews) * 1000) / 10 : 0;
+
+    return {
+      range,
+      generatedAt: new Date().toISOString(),
+      storage: this.storage,
+      summary: {
+        pageViews,
+        uniqueVisitors: uniqueVisitorsSet.size,
+        downloadClicks,
+        conversionRate,
+        totalEvents: filtered.length,
+        waitlistCount: this.subscribers.length,
+        feedbackCount: this.feedback.length,
+        wishlistCount: this.items.length,
+        viewsLast24h,
+      },
+      dailySeries,
+      downloadByLocation: sortRows(downloadsMap.entries(), 12),
+      topEvents: sortRows(eventsMap.entries(), 12),
+      sectionFunnel,
+      topReferrers: sortRows(referrersMap.entries(), 10),
+      devices: sortSetRows(deviceSets, 6),
+      operatingSystems: sortSetRows(osSets, 8),
+      browsers: sortSetRows(browserSets, 8),
+      recentEvents: [...this.analyticsEvents]
+        .slice(-30)
+        .reverse()
+        .map((row) => ({
+          id: row.id,
+          eventName: row.eventName,
+          path: row.path,
+          referrerHost: row.referrerHost,
+          deviceType: row.deviceType,
+          osName: row.osName,
+          browserName: row.browserName,
+          countryCode: row.countryCode,
+          meta: row.meta,
+          createdAt: row.createdAt,
+        })),
+    };
   }
 
   /** Test inspection helper. */

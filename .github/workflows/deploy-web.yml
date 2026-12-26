@@ -65,6 +65,10 @@ jobs:
       SERVER_PORT: ${{ secrets.SERVER_PORT || vars.SERVER_PORT || '22' }}
       DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || vars.DEPLOY_PATH || '/home/ubuntu/nook-notch-web' }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+      ADMIN_SESSION_SECRET: ${{ secrets.ADMIN_SESSION_SECRET }}
+      GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID || vars.GA4_PROPERTY_ID || '' }}
+      GA4_SERVICE_ACCOUNT_JSON: ${{ secrets.GA4_SERVICE_ACCOUNT_JSON }}
       APP_PORT: ${{ secrets.APP_PORT || vars.APP_PORT || '3000' }}
       USE_HTTPS: ${{ vars.USE_HTTPS || 'false' }}
     steps:
@@ -108,6 +112,18 @@ jobs:
 
       - name: Write .env, rebuild Docker Compose stack, and verify health
         run: |
+          write_env_var() {
+            local key="$1"
+            local val="$2"
+            val="$(printf '%s' "$val" | tr -d '\r\n')"
+            if [ -n "$val" ]; then
+              if [[ "$val" != *"'"* ]]; then
+                printf "%s='%s'\n" "$key" "$val"
+              else
+                printf '%s=%s\n' "$key" "$val"
+              fi
+            fi
+          }
           {
             if [[ "$DATABASE_URL" != *"'"* ]]; then
               printf "DATABASE_URL='%s'\n" "$DATABASE_URL"
@@ -116,6 +132,10 @@ jobs:
             fi
             printf 'APP_PORT=%s\n' "$APP_PORT"
             printf 'USE_HTTPS=%s\n' "$USE_HTTPS"
+            write_env_var 'ADMIN_PASSWORD' "${ADMIN_PASSWORD:-}"
+            write_env_var 'ADMIN_SESSION_SECRET' "${ADMIN_SESSION_SECRET:-}"
+            write_env_var 'GA4_PROPERTY_ID' "${GA4_PROPERTY_ID:-}"
+            write_env_var 'GA4_SERVICE_ACCOUNT_JSON' "${GA4_SERVICE_ACCOUNT_JSON:-}"
           } | ssh -i "$HOME/.ssh/deploy_key" -p "$SERVER_PORT" \
             "$SERVER_USER@$SERVER_HOST" \
             "umask 077 && cat > $(printf '%q' "$DEPLOY_PATH")/.env"

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   FEEDBACK_TOPICS,
   WISHLIST_CATEGORIES,
+  type AnalyticsDeviceType,
   type Repository,
   type WishlistCategory,
 } from '../db/types';
@@ -68,8 +69,73 @@ const feedbackSchema = z.object({
 
 const categoryFilterSchema = z.enum(['all', ...WISHLIST_CATEGORIES]);
 
+const analyticsEventSchema = z.object({
+  eventName: z
+    .string()
+    .trim()
+    .min(2)
+    .max(64)
+    .regex(/^[a-z0-9_]+$/i, 'Invalid event name.'),
+  path: z.string().trim().max(160).optional(),
+  referrer: z.string().trim().max(400).optional(),
+  meta: z
+    .record(z.union([z.string().max(120), z.number().finite(), z.boolean()]))
+    .optional(),
+});
+
 function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
+}
+
+function parseUserAgent(ua: string): {
+  deviceType: AnalyticsDeviceType;
+  osName: string;
+  browserName: string;
+} {
+  const lower = ua.toLowerCase();
+
+  let deviceType: AnalyticsDeviceType = 'desktop';
+  if (/ipad|tablet|playbook|silk|(android(?!.*mobi))/i.test(ua)) {
+    deviceType = 'tablet';
+  } else if (/mobi|iphone|ipod|android.*mobile|windows phone/i.test(ua)) {
+    deviceType = 'mobile';
+  }
+
+  let osName = 'Other';
+  if (lower.includes('windows')) osName = 'Windows';
+  else if (lower.includes('iphone') || lower.includes('ipad') || lower.includes('ios')) osName = 'iOS';
+  else if (lower.includes('android')) osName = 'Android';
+  else if (lower.includes('mac os') || lower.includes('macintosh')) osName = 'macOS';
+  else if (lower.includes('linux')) osName = 'Linux';
+
+  let browserName = 'Other';
+  if (lower.includes('edg/')) browserName = 'Edge';
+  else if (lower.includes('opr/') || lower.includes('opera')) browserName = 'Opera';
+  else if (lower.includes('firefox/')) browserName = 'Firefox';
+  else if (lower.includes('chrome/') || lower.includes('crios/')) browserName = 'Chrome';
+  else if (lower.includes('safari/')) browserName = 'Safari';
+
+  return { deviceType, osName, browserName };
+}
+
+function parseReferrerHost(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const host = new URL(raw).hostname.toLowerCase().replace(/^www\./, '');
+    if (!host || host === 'nooknotch.site' || host === 'localhost' || host === '127.0.0.1') {
+      return null;
+    }
+    return host.slice(0, 120);
+  } catch {
+    return null;
+  }
+}
+
+function deriveDailyVisitorHash(req: Request): string {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const ua = req.header('user-agent') || '';
+  const day = new Date().toISOString().slice(0, 10);
+  return sha256(`visit:${day}|${ip}|${ua}`);
 }
 
 export function deriveVoterHash(req: Request): string {
@@ -141,6 +207,10 @@ export function createApiRouter(repo: Repository, options: ApiRouterOptions = {}
   const router = Router();
   const postLimiter = createPostRateLimiter(
     options.rateLimitMax ?? 60,
+    options.rateLimitWindowMs ?? 60_000,
+  );
+  const analyticsLimiter = createPostRateLimiter(
+    Math.max(180, (options.rateLimitMax ?? 60) * 3),
     options.rateLimitWindowMs ?? 60_000,
   );
 
@@ -303,6 +373,60 @@ export function createApiRouter(repo: Repository, options: ApiRouterOptions = {}
           id,
           message: 'Thank you! Your feedback has been saved for the Nook Notch team.',
         });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/analytics/event',
+    analyticsLimiter,
+    async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const parsed = analyticsEventSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: firstZodError(parsed.error) });
+          return;
+        }
+
+        const rawPath = parsed.data.path || '/';
+        // Never pollute public analytics with admin route visits
+        if (rawPath.startsWith('/admin')) {
+          res.status(204).end();
+          return;
+        }
+
+        const ua = req.header('user-agent') || '';
+        const { deviceType, osName, browserName } = parseUserAgent(ua);
+        const referrerHost = parseReferrerHost(parsed.data.referrer || req.header('referer'));
+        const rawCountry =
+          req.header('cf-ipcountry') || req.header('x-vercel-ip-country') || '';
+        const countryCode = /^[A-Za-z]{2}$/.test(rawCountry.trim())
+          ? rawCountry.trim().toUpperCase()
+          : null;
+
+        const metaEntries = Object.entries(parsed.data.meta ?? {}).slice(0, 10);
+        const meta: Record<string, string | number | boolean> = {};
+        for (const [k, v] of metaEntries) {
+          if (/^[a-z0-9_]{1,32}$/i.test(k)) {
+            meta[k] = v;
+          }
+        }
+
+        await repo.recordAnalyticsEvent({
+          eventName: parsed.data.eventName.toLowerCase(),
+          visitorHash: deriveDailyVisitorHash(req),
+          path: rawPath.startsWith('/') ? rawPath.slice(0, 160) : '/',
+          referrerHost,
+          deviceType,
+          osName,
+          browserName,
+          countryCode,
+          meta,
+        });
+
+        res.status(202).json({ ok: true });
       } catch (err) {
         next(err);
       }

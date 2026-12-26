@@ -4,6 +4,8 @@ Allow: /
 Allow: /llms.txt
 Allow: /llms-full.txt
 Disallow: /api/
+Disallow: /admin
+Disallow: /admin/
 
 # Explicit AI / Generative Engine Crawlers
 User-agent: GPTBot

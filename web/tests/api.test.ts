@@ -564,6 +564,8 @@ describe('PostgreSQL schema.sql and seed.sql integrity', () => {
     assert.match(sql, /CREATE TABLE IF NOT EXISTS wishlist_votes/i);
     assert.match(sql, /CREATE TABLE IF NOT EXISTS waitlist_subscribers/i);
     assert.match(sql, /CREATE TABLE IF NOT EXISTS feedback_entries/i);
+    assert.match(sql, /CREATE TABLE IF NOT EXISTS analytics_events/i);
+    assert.match(sql, /CREATE INDEX IF NOT EXISTS idx_analytics_events_created_at/i);
     assert.match(sql, /REFERENCES wishlist_items\(id\) ON DELETE CASCADE/i);
     assert.match(sql, /PRIMARY KEY \(item_id, voter_hash\)/i);
     assert.match(sql, /CREATE INDEX IF NOT EXISTS idx_wishlist_votes_item_id/i);
@@ -655,5 +657,230 @@ describe('normalizeDatabaseUrl', () => {
       result.adminConnectionString,
       'postgresql://postgres:CHANGE_ME@db.example.com:5432/postgres',
     );
+  });
+});
+
+describe('Admin Panel API, First-Party Analytics & Security', () => {
+  it('fails closed (503) when ADMIN_PASSWORD is not configured', async () => {
+    const repo = new MemoryRepository();
+    await repo.init();
+    const app = createApp(repo, {
+      admin: { auth: { password: '' } },
+    });
+    const server: Server = await new Promise((res) => {
+      const s = app.listen(0, '127.0.0.1', () => res(s));
+    });
+    const addr = server.address() as AddressInfo;
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    try {
+      const sessionRes = await fetch(`${baseUrl}/api/admin/session`);
+      assert.equal(sessionRes.status, 200);
+      assert.equal(sessionRes.headers.get('x-robots-tag'), 'noindex, nofollow');
+      const sessionBody = (await sessionRes.json()) as {
+        configured: boolean;
+        authenticated: boolean;
+      };
+      assert.equal(sessionBody.configured, false);
+      assert.equal(sessionBody.authenticated, false);
+
+      const ovRes = await fetch(`${baseUrl}/api/admin/overview`);
+      assert.equal(ovRes.status, 503);
+    } finally {
+      await new Promise<void>((res, rej) => {
+        server.close((err) => (err ? rej(err) : res()));
+        server.closeAllConnections();
+      });
+      await repo.close();
+    }
+  });
+
+  it('authenticates via signed HttpOnly cookie, aggregates first-party analytics, manages waitlist/feedback/roadmap, and returns unconfigured GA4 cleanly', async () => {
+    const repo = new MemoryRepository();
+    await repo.init();
+    const app = createApp(repo, {
+      admin: {
+        auth: { password: 'super-secret-admin-pass', secureCookie: false },
+        ga4: { propertyId: '' },
+        loginRateLimitMax: 20,
+      },
+    });
+    const server: Server = await new Promise((res) => {
+      const s = app.listen(0, '127.0.0.1', () => res(s));
+    });
+    const addr = server.address() as AddressInfo;
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    try {
+      // 1. Record first-party analytics events & public waitlist/feedback
+      const pvRes = await fetch(`${baseUrl}/api/analytics/event`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/134.0.0.0',
+        },
+        body: JSON.stringify({
+          eventName: 'page_view',
+          path: '/',
+          referrer: 'https://www.reddit.com/r/Windows11/',
+        }),
+      });
+      assert.equal(pvRes.status, 202);
+
+      const dlRes = await fetch(`${baseUrl}/api/analytics/event`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/134.0.0.0',
+        },
+        body: JSON.stringify({
+          eventName: 'download_click',
+          path: '/',
+          meta: { location: 'hero_badge', destination: 'microsoft_store' },
+        }),
+      });
+      assert.equal(dlRes.status, 202);
+
+      // Admin route visits must never pollute analytics
+      const ignoredAdminEv = await fetch(`${baseUrl}/api/analytics/event`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eventName: 'page_view', path: '/admin' }),
+      });
+      assert.equal(ignoredAdminEv.status, 204);
+
+      await fetch(`${baseUrl}/api/waitlist`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'LaunchUser@Example.com' }),
+      });
+      await fetch(`${baseUrl}/api/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Alex',
+          email: 'alex@example.com',
+          topic: 'praise',
+          message: 'Love the redesigned matte obsidian notch!',
+        }),
+      });
+
+      // 2. Unauthenticated admin access is rejected (401)
+      const unauthOv = await fetch(`${baseUrl}/api/admin/overview`);
+      assert.equal(unauthOv.status, 401);
+
+      const wrongPass = await fetch(`${baseUrl}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: 'wrong-password' }),
+      });
+      assert.equal(wrongPass.status, 401);
+
+      // 3. Valid login returns HttpOnly SameSite=Strict cookie
+      const loginRes = await fetch(`${baseUrl}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: 'super-secret-admin-pass' }),
+      });
+      assert.equal(loginRes.status, 200);
+      const setCookie = loginRes.headers.get('set-cookie') || '';
+      assert.match(setCookie, /nook_admin_session=/);
+      assert.match(setCookie, /HttpOnly/i);
+      assert.match(setCookie, /SameSite=Strict/i);
+      const cookiePair = setCookie.split(';')[0];
+
+      // 4. Overview returns accurate aggregated metrics
+      const ovRes = await fetch(`${baseUrl}/api/admin/overview?range=7d`, {
+        headers: { Cookie: cookiePair },
+      });
+      assert.equal(ovRes.status, 200);
+      const ov = (await ovRes.json()) as {
+        summary: {
+          pageViews: number;
+          uniqueVisitors: number;
+          downloadClicks: number;
+          conversionRate: number;
+          waitlistCount: number;
+          feedbackCount: number;
+        };
+        downloadByLocation: Array<{ label: string; count: number }>;
+        topReferrers: Array<{ label: string; count: number }>;
+        operatingSystems: Array<{ label: string; count: number }>;
+      };
+      assert.equal(ov.summary.pageViews, 1);
+      assert.equal(ov.summary.uniqueVisitors, 1);
+      assert.equal(ov.summary.downloadClicks, 1);
+      assert.equal(ov.summary.conversionRate, 100);
+      assert.equal(ov.summary.waitlistCount, 1);
+      assert.equal(ov.summary.feedbackCount, 1);
+      assert.deepEqual(ov.downloadByLocation, [{ label: 'hero_badge', count: 1 }]);
+      assert.deepEqual(ov.topReferrers, [{ label: 'reddit.com', count: 1 }]);
+      assert.deepEqual(ov.operatingSystems, [{ label: 'Windows', count: 1 }]);
+
+      // 5. GA4 returns configured: false cleanly when no Service Account is set
+      const ga4Res = await fetch(`${baseUrl}/api/admin/ga4?range=30d`, {
+        headers: { Cookie: cookiePair },
+      });
+      assert.equal(ga4Res.status, 200);
+      const ga4Body = (await ga4Res.json()) as { configured: boolean };
+      assert.equal(ga4Body.configured, false);
+
+      // 6. Waitlist list + CSV export + delete
+      const wlRes = await fetch(`${baseUrl}/api/admin/waitlist`, {
+        headers: { Cookie: cookiePair },
+      });
+      const wlBody = (await wlRes.json()) as { subscribers: Array<{ id: number; email: string }> };
+      assert.equal(wlBody.subscribers.length, 1);
+      assert.equal(wlBody.subscribers[0].email, 'launchuser@example.com');
+
+      const csvRes = await fetch(`${baseUrl}/api/admin/waitlist.csv`, {
+        headers: { Cookie: cookiePair },
+      });
+      assert.equal(csvRes.status, 200);
+      assert.match(csvRes.headers.get('content-type') || '', /text\/csv/i);
+      const csvText = await csvRes.text();
+      assert.ok(csvText.includes('launchuser@example.com'));
+
+      const delWl = await fetch(`${baseUrl}/api/admin/waitlist/${wlBody.subscribers[0].id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookiePair },
+      });
+      assert.equal(delWl.status, 200);
+
+      // 7. Feedback list + delete & Roadmap status update
+      const fbRes = await fetch(`${baseUrl}/api/admin/feedback`, {
+        headers: { Cookie: cookiePair },
+      });
+      const fbBody = (await fbRes.json()) as { entries: Array<{ id: number; message: string }> };
+      assert.equal(fbBody.entries.length, 1);
+      const delFb = await fetch(`${baseUrl}/api/admin/feedback/${fbBody.entries[0].id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookiePair },
+      });
+      assert.equal(delFb.status, 200);
+
+      const patchRm = await fetch(`${baseUrl}/api/admin/wishlist/1`, {
+        method: 'PATCH',
+        headers: { Cookie: cookiePair, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'shipped' }),
+      });
+      assert.equal(patchRm.status, 200);
+      const patched = (await patchRm.json()) as { item: { status: string } };
+      assert.equal(patched.item.status, 'shipped');
+
+      // 8. Logout clears cookie
+      const logoutRes = await fetch(`${baseUrl}/api/admin/logout`, {
+        method: 'POST',
+        headers: { Cookie: cookiePair },
+      });
+      assert.equal(logoutRes.status, 200);
+      assert.match(logoutRes.headers.get('set-cookie') || '', /Max-Age=0/i);
+    } finally {
+      await new Promise<void>((res, rej) => {
+        server.close((err) => (err ? rej(err) : res()));
+        server.closeAllConnections();
+      });
+      await repo.close();
+    }
   });
 });

@@ -3,11 +3,13 @@ import { resolve } from 'node:path';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import type { Repository } from './db/types';
+import { createAdminRouter, type AdminRouterOptions } from './routes/admin';
 import { createApiRouter, type ApiRouterOptions } from './routes/api';
 
 export interface CreateAppOptions {
   clientDistDir?: string;
   api?: ApiRouterOptions;
+  admin?: AdminRouterOptions;
 }
 
 function resolveClientDistDir(customDir?: string): string {
@@ -84,6 +86,7 @@ export function createApp(repo: Repository, options: CreateAppOptions = {}): Exp
 
   app.use(express.json({ limit: '64kb' }));
 
+  app.use('/api/admin', createAdminRouter(repo, options.admin));
   app.use('/api', createApiRouter(repo, options.api));
 
   const assetsDir = resolve(clientDistDir, 'assets');
@@ -93,9 +96,12 @@ export function createApp(repo: Repository, options: CreateAppOptions = {}): Exp
     app.use(
       '/assets',
       express.static(assetsDir, {
-        maxAge: '1d',
+        maxAge: 0,
         etag: true,
         lastModified: true,
+        setHeaders: (res) => {
+          res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+        },
       }),
     );
   }
@@ -152,7 +158,12 @@ export function createApp(repo: Repository, options: CreateAppOptions = {}): Exp
       res.status(404).type('text/plain').send('Client bundle not built yet. Run npm run build.');
       return;
     }
-    res.setHeader('Cache-Control', 'no-cache');
+    if (req.path === '/admin' || req.path.startsWith('/admin/')) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      res.setHeader('Cache-Control', 'no-store');
+    } else {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
     res.sendFile(indexHtmlPath);
   });
 

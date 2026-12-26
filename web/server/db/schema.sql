@@ -33,6 +33,20 @@ CREATE TABLE IF NOT EXISTS feedback_entries (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS analytics_events (
+  id BIGSERIAL PRIMARY KEY,
+  event_name TEXT NOT NULL,
+  visitor_hash TEXT NOT NULL,
+  path TEXT NOT NULL DEFAULT '/',
+  referrer_host TEXT,
+  device_type TEXT NOT NULL DEFAULT 'desktop' CHECK (device_type IN ('desktop', 'tablet', 'mobile')),
+  os_name TEXT NOT NULL DEFAULT 'Other',
+  browser_name TEXT NOT NULL DEFAULT 'Other',
+  country_code TEXT,
+  meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_wishlist_votes_item_id
   ON wishlist_votes (item_id);
 
@@ -41,3 +55,12 @@ CREATE INDEX IF NOT EXISTS idx_wishlist_items_created_at
 
 CREATE INDEX IF NOT EXISTS idx_wishlist_items_category
   ON wishlist_items (category);
+
+CREATE INDEX IF NOT EXISTS idx_analytics_events_created_at
+  ON analytics_events (created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_analytics_events_name_created
+  ON analytics_events (event_name, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_analytics_events_visitor_created
+  ON analytics_events (visitor_hash, created_at DESC);
