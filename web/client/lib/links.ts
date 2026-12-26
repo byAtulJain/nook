@@ -1,3 +1,9 @@
+export const NOOK_STORE = {
+  productId: '9NHWCJW7F17T',
+  productName: 'Nook Notch',
+  badgeScriptUrl: 'https://get.microsoft.com/badge/ms-store-badge.bundled.js',
+} as const;
+
 export const NOOK_LINKS = {
   microsoftStore: 'https://apps.microsoft.com/detail/9NHWCJW7F17T',
   github: 'https://github.com/byAtulJain/nook',

@@ -9,8 +9,17 @@
 </p>
 
 <p align="center">
+  <a href="https://apps.microsoft.com/detail/9NHWCJW7F17T?cid=github-readme">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/en-us%20light.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://get.microsoft.com/images/en-us%20dark.svg" />
+      <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Download Nook Notch from Microsoft Store" height="48" />
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="https://nooknotch.site"><img src="https://img.shields.io/badge/Website-nooknotch.site-1A1918" alt="Nook Notch Official Website" /></a>
-  <a href="https://apps.microsoft.com/detail/9NHWCJW7F17T"><img src="https://img.shields.io/badge/Microsoft%20Store-Get%20Nook%20Notch-C85A32?logo=microsoft&logoColor=F6F4EF" alt="Get Nook Notch on Microsoft Store" /></a>
   <a href="https://github.com/byAtulJain/nook/actions/workflows/ci.yml"><img src="https://github.com/byAtulJain/nook/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/byAtulJain/nook/releases"><img src="https://img.shields.io/github/v/release/byAtulJain/nook?display_name=tag&color=C85A32" alt="Latest Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3E6B55" alt="MIT License" /></a>
@@ -66,8 +75,8 @@ Open the 1080×720 Dashboard from the notch or System Tray to search the full Cl
   <img src="docs/images/dashboard-overview.png" alt="Nook Notch Companion Dashboard Overview" width="760" />
 </p>
 
-### 6-Step Hands-On Interactive Tutorial
-First-time users are greeted with a lightweight 6-step hands-on tour anchored directly below the live Notch. Each step highlights the real Notch controls with a crisp Warm Alabaster pointer card and reacts automatically as you hover, copy text, switch modes, or add a task. Replay the tour anytime from **Dashboard → Overview (`Hands-On Tour`)**, **Dashboard → Preferences**, or **System Tray → Interactive Tutorial**.
+### 4-Step Hands-On Interactive Tutorial
+First-time users are greeted with a calm 4-step animated hands-on tour anchored directly below the live Notch. Each step highlights the real Notch controls and reacts automatically as you open the notch, copy text, switch modes, or dock to another edge. Replay the tour anytime from **Dashboard → Overview (`Hands-On Tour`)**, **Dashboard → Preferences**, or **System Tray → Interactive Tutorial**.
 
 ## Global Shortcuts
 
@@ -93,10 +102,15 @@ All hotkeys can be remapped or paused from **Dashboard → Shortcuts & Modes** o
 Explore features, interactive preview, and the community roadmap at [**nooknotch.site**](https://nooknotch.site).
 
 ### 1. Microsoft Store (Recommended)
-Install the free, Microsoft-signed package directly from the [**Microsoft Store**](https://apps.microsoft.com/detail/9NHWCJW7F17T) (or via [**nooknotch.site**](https://nooknotch.site)) for automatic updates and seamless Windows 11 Smart App Control compatibility:
+Install the free, Microsoft-signed package directly from the [**Microsoft Store**](https://apps.microsoft.com/detail/9NHWCJW7F17T?cid=github-readme) (or via [**nooknotch.site**](https://nooknotch.site)) for automatic updates and seamless Windows 11 Smart App Control compatibility:
 
-[![Get Nook Notch on Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Download%20Nook%20Notch%20(Free)-C85A32?style=for-the-badge&logo=microsoft&logoColor=F6F4EF)](https://apps.microsoft.com/detail/9NHWCJW7F17T)
-[![Visit nooknotch.site](https://img.shields.io/badge/Website-nooknotch.site-1A1918?style=for-the-badge)](https://nooknotch.site)
+<a href="https://apps.microsoft.com/detail/9NHWCJW7F17T?cid=github-readme">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/en-us%20light.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://get.microsoft.com/images/en-us%20dark.svg" />
+    <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Download Nook Notch from Microsoft Store" height="48" />
+  </picture>
+</a>
 
 ### 2. GitHub Releases
 Direct Windows 10/11 (x64) packages are also published on [**GitHub Releases**](https://github.com/byAtulJain/nook/releases):

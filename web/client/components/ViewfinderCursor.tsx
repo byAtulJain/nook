@@ -1,9 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 
 const INTERACTIVE_SELECTOR =
-  'a, button, [role="tab"], [role="button"], input[type="submit"]';
+  'a, button, ms-store-badge, [role="tab"], [role="button"], input[type="submit"]';
 const PRIMARY_SELECTOR =
-  '.btn-primary, .topbar-download, .btn-submit, .waitlist-btn, .notch-timer-pill, .notch-icon-btn.is-primary, input[type="submit"], [data-cursor-primary="true"]';
+  '.btn-primary, .topbar-download, .btn-submit, .waitlist-btn, .notch-timer-pill, .notch-icon-btn.is-primary, ms-store-badge, input[type="submit"], [data-cursor-primary="true"]';
 const TEXT_INPUT_SELECTOR =
   'input:not([type="submit"]):not([type="button"]):not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]';
 

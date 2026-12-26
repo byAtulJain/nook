@@ -8,6 +8,7 @@ import {
   type FeedbackTopic,
 } from '../lib/api';
 import { NOOK_LINKS } from '../lib/links';
+import { MicrosoftStoreBadge } from './MicrosoftStoreBadge';
 
 interface ShortcutEntry {
   id: string;
@@ -402,14 +403,7 @@ export const ShortcutsFaqFooter: React.FC = () => {
           />
           <h2 className="finale-headline">Free for Windows 10 &amp; 11.</h2>
           <div className="finale-actions">
-            <a
-              href={NOOK_LINKS.microsoftStore}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-primary"
-            >
-              Get on Microsoft Store
-            </a>
+            <MicrosoftStoreBadge cid="nooknotch-footer" fallbackLabel="Get on Microsoft Store" />
             <a
               href={NOOK_LINKS.releases}
               target="_blank"

@@ -72,6 +72,14 @@ describe('Nook Notch Web REST API', () => {
     assert.ok(!Number.isNaN(Date.parse(body.timestamp)), 'timestamp should be valid ISO date');
   });
 
+  it('CSP header permits official Microsoft Store badge script, SVG, and popup origins', async () => {
+    const res = await fetch(`${srv.baseUrl}/api/health`);
+    assert.equal(res.status, 200);
+    const csp = res.headers.get('content-security-policy') || '';
+    assert.ok(csp.includes('https://get.microsoft.com'), 'CSP should allow get.microsoft.com');
+    assert.ok(csp.includes('https://apps.microsoft.com'), 'CSP should allow apps.microsoft.com');
+  });
+
   it('GET /api/wishlist returns 6 seeded roadmap items sorted by votes DESC', async () => {
     const res = await fetch(`${srv.baseUrl}/api/wishlist`, {
       headers: { 'x-nook-voter': 'visitor-initial-read' },

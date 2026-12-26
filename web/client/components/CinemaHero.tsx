@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { NOOK_LINKS } from '../lib/links';
+import { MicrosoftStoreBadge } from './MicrosoftStoreBadge';
 
 export const CinemaHero: React.FC = () => {
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -89,14 +90,7 @@ export const CinemaHero: React.FC = () => {
         </p>
 
         <div className="hero-actions hero-stagger">
-          <a
-            href={NOOK_LINKS.microsoftStore}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-primary"
-          >
-            Download Free
-          </a>
+          <MicrosoftStoreBadge cid="nooknotch-hero" fallbackLabel="Download Free" />
           <a
             href={NOOK_LINKS.github}
             target="_blank"
