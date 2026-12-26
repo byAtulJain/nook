@@ -59,6 +59,26 @@ export class TasksStore {
     return this.cloneTask(task);
   }
 
+  update(id: string, text: string): TodoTask[] {
+    if (typeof text !== 'string') {
+      return this.getAll();
+    }
+    const target = this.tasks.find((t) => t.id === id);
+    if (!target) {
+      return this.getAll();
+    }
+
+    const cleaned = text.trim().slice(0, this.maxTextLength).trim();
+    if (cleaned.length === 0 || cleaned === target.text) {
+      return this.getAll();
+    }
+
+    target.text = cleaned;
+    this.persist();
+    this.notify();
+    return this.getAll();
+  }
+
   toggle(id: string): TodoTask[] {
     const target = this.tasks.find((t) => t.id === id);
     if (!target) {

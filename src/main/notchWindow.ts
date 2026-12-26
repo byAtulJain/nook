@@ -383,6 +383,9 @@ export class NotchWindowController {
     this.inputFocusActive = false;
     this.inputFocusSettled = false;
 
+    if (typeof win.removeMenu === 'function') {
+      win.removeMenu();
+    }
     if (typeof win.setMenuBarVisibility === 'function') {
       win.setMenuBarVisibility(false);
     }

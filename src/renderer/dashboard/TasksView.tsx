@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { Check, CheckSquare, Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, CheckSquare, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { TodoTask } from '@shared/types';
 
 type TaskFilter = 'all' | 'active' | 'completed';
@@ -8,6 +8,7 @@ interface TasksViewProps {
   tasks: TodoTask[];
   mode4Hotkey?: string;
   onAddTask: (text: string) => Promise<void> | void;
+  onEditTask: (id: string, text: string) => Promise<void> | void;
   onToggleTask: (id: string) => void;
   onDeleteTask: (id: string) => void;
   onClearCompleted: () => void;
@@ -33,6 +34,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   tasks,
   mode4Hotkey = 'Ctrl+Alt+4',
   onAddTask,
+  onEditTask,
   onToggleTask,
   onDeleteTask,
   onClearCompleted,
@@ -40,7 +42,84 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [draft, setDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [activeFilter, setActiveFilter] = useState<TaskFilter>('all');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const editInputRef = useRef<HTMLInputElement | null>(null);
+  const suppressEditBlurRef = useRef(false);
+
+  useEffect(() => {
+    if (!editingId) return;
+    const raf = window.requestAnimationFrame(() => {
+      editInputRef.current?.focus();
+      editInputRef.current?.select();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [editingId]);
+
+  useEffect(() => {
+    if (!editingId) return;
+    if (!tasks.some((task) => task.id === editingId)) {
+      setEditingId(null);
+      setEditDraft('');
+    }
+  }, [editingId, tasks]);
+
+  const startEditing = (task: TodoTask) => {
+    setEditingId(task.id);
+    setEditDraft(task.text);
+  };
+
+  const cancelEdit = () => {
+    suppressEditBlurRef.current = true;
+    editInputRef.current?.blur();
+    suppressEditBlurRef.current = false;
+    setEditingId(null);
+    setEditDraft('');
+  };
+
+  const commitEdit = async () => {
+    if (!editingId || savingEdit) return;
+    const currentId = editingId;
+    const original = tasks.find((task) => task.id === currentId);
+    const cleaned = editDraft.trim();
+
+    suppressEditBlurRef.current = true;
+    editInputRef.current?.blur();
+    suppressEditBlurRef.current = false;
+
+    setEditingId(null);
+    setEditDraft('');
+
+    if (!cleaned || (original && cleaned === original.text)) {
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      await onEditTask(currentId, cleaned);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleEditKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void commitEdit();
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      cancelEdit();
+    }
+  };
+
+  const handleEditBlur = () => {
+    if (suppressEditBlurRef.current) return;
+    void commitEdit();
+  };
 
   const { activeTasks, completedTasks, orderedTasks } = useMemo(() => {
     const active: TodoTask[] = [];
@@ -182,6 +261,56 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 ? `Completed ${formatRelativeTime(task.completedAt)}`
                 : null;
 
+            const isEditing = editingId === task.id;
+
+            if (isEditing) {
+              const canSaveEdit = editDraft.trim().length > 0 && !savingEdit;
+              return (
+                <article
+                  key={task.id}
+                  className={`nook-task-row is-editing${task.completed ? ' is-completed' : ''}`}
+                >
+                  <input
+                    ref={editInputRef}
+                    type="text"
+                    className="nook-task-edit-input"
+                    maxLength={MAX_TASK_LENGTH}
+                    value={editDraft}
+                    onChange={(e) => setEditDraft(e.target.value)}
+                    onKeyDown={handleEditKeyDown}
+                    onBlur={handleEditBlur}
+                    aria-label="Edit task"
+                    autoComplete="off"
+                  />
+
+                  <div className="nook-task-actions">
+                    <button
+                      type="button"
+                      className="nook-icon-btn is-save"
+                      disabled={!canSaveEdit}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => void commitEdit()}
+                      title="Save task (Enter)"
+                      aria-label="Save task"
+                    >
+                      <Check size={14} strokeWidth={2.5} />
+                    </button>
+
+                    <button
+                      type="button"
+                      className="nook-icon-btn"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={cancelEdit}
+                      title="Cancel edit (Esc)"
+                      aria-label="Cancel edit"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </article>
+              );
+            }
+
             return (
               <article
                 key={task.id}
@@ -212,15 +341,27 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  className="nook-icon-btn is-danger"
-                  onClick={() => onDeleteTask(task.id)}
-                  title="Delete task"
-                  aria-label={`Delete "${task.text}"`}
-                >
-                  <Trash2 size={14} />
-                </button>
+                <div className="nook-task-actions">
+                  <button
+                    type="button"
+                    className="nook-icon-btn"
+                    onClick={() => startEditing(task)}
+                    title="Edit task"
+                    aria-label={`Edit "${task.text}"`}
+                  >
+                    <Pencil size={14} />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="nook-icon-btn is-danger"
+                    onClick={() => onDeleteTask(task.id)}
+                    title="Delete task"
+                    aria-label={`Delete "${task.text}"`}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </article>
             );
           })

@@ -1,6 +1,6 @@
 {
   "name": "nook",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Nook Notch — lightweight, local-first Windows top-edge dynamic notch utility",
   "private": false,
   "main": "dist/main/index.js",

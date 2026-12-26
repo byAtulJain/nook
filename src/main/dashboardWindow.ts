@@ -64,6 +64,11 @@ export class DashboardWindowController {
     });
 
     this.win = win;
+    if (typeof win.removeMenu === 'function') {
+      win.removeMenu();
+    } else if (typeof win.setMenu === 'function') {
+      win.setMenu(null);
+    }
     win.setMenuBarVisibility(false);
 
     const target = getRendererTarget('dashboard');

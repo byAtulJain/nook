@@ -2377,6 +2377,46 @@ select:focus-visible {
   color: var(--text-muted);
 }
 
+.nook-task-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.nook-task-row.is-editing {
+  background: var(--canvas);
+}
+
+.nook-task-edit-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.nook-task-edit-input:focus {
+  outline: none;
+}
+
+.nook-tasks-input::selection,
+.nook-task-edit-input::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.nook-icon-btn.is-save:hover:not(:disabled) {
+  border-color: var(--sage);
+  color: var(--sage);
+}
+
 /* ==========================================================================
    Tab 3: Shortcuts & Modes
    ========================================================================== */

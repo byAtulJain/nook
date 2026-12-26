@@ -2060,6 +2060,48 @@ input:focus-visible {
   flex-shrink: 0;
 }
 
+.task-row.is-editing {
+  background: var(--nook-tile-soft);
+  box-shadow: inset 0 0 0 1px var(--nook-terracotta);
+}
+
+.task-row.is-editing:hover {
+  background: var(--nook-tile-soft);
+}
+
+.task-edit-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: var(--nook-text-primary);
+  font-size: 12.5px;
+  font-weight: 450;
+  line-height: 1.2;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.task-edit-input:focus {
+  outline: none;
+}
+
+.task-add-input::selection,
+.task-edit-input::selection {
+  background: var(--nook-terracotta);
+  color: var(--nook-text-primary);
+}
+
+.task-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.task-action-btn,
 .task-delete-btn {
   width: 24px;
   height: 24px;
@@ -2080,9 +2122,27 @@ input:focus-visible {
     color 120ms ease;
 }
 
+.task-row:hover .task-action-btn,
+.task-row:focus-within .task-action-btn,
+.task-row-actions.is-visible .task-action-btn,
 .task-row:hover .task-delete-btn,
 .task-row:focus-within .task-delete-btn {
   opacity: 1;
+}
+
+.task-action-btn:hover:not(:disabled) {
+  background: var(--nook-tile-active);
+  color: var(--nook-text-primary);
+}
+
+.task-action-btn.is-save:hover:not(:disabled) {
+  background: var(--nook-sage-soft);
+  color: var(--nook-sage-text);
+}
+
+.task-action-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
 }
 
 .task-delete-btn:hover {

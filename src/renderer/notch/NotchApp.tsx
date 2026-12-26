@@ -726,6 +726,21 @@ export const NotchApp: React.FC = () => {
     setTasks((prev) => [localTask, ...prev]);
   };
 
+  const handleEditTask = async (id: string, text: string) => {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+    if (api) {
+      const updated = await api.updateTask(id, cleaned).catch(() => null);
+      if (updated) setTasks(updated);
+      return;
+    }
+    setTasks((prev) =>
+      prev.map((task) =>
+        task.id === id ? { ...task, text: cleaned.slice(0, 200) } : task,
+      ),
+    );
+  };
+
   const handleToggleTask = async (id: string) => {
     if (api) {
       const updated = await api.toggleTask(id).catch(() => null);
@@ -1204,6 +1219,7 @@ export const NotchApp: React.FC = () => {
                   tasks={tasks}
                   nowMs={nowMs}
                   onAddTask={handleAddTask}
+                  onEditTask={handleEditTask}
                   onToggleTask={handleToggleTask}
                   onDeleteTask={handleDeleteTask}
                   onClearCompleted={handleClearCompletedTasks}

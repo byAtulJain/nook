@@ -230,7 +230,7 @@ export const DashboardApp: React.FC = () => {
     hasNativeApi ? [] : createPreviewDisplays(),
   );
   const [updateState, setUpdateState] = useState<UpdateState>(() =>
-    createDefaultUpdateState(hasNativeApi ? '0.0.0' : '1.1.0'),
+    createDefaultUpdateState(hasNativeApi ? '0.0.0' : '1.1.1'),
   );
 
   // Sync theme attribute to document root so canvas/scrollbars match immediately
@@ -443,6 +443,21 @@ export const DashboardApp: React.FC = () => {
       createdAt: Date.now(),
     };
     setTasks((prev) => [localTask, ...prev]);
+  }, []);
+
+  const handleEditTask = useCallback(async (id: string, text: string) => {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+    const native = getNookApi();
+    setTasks((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, text: cleaned.slice(0, 200) } : item,
+      ),
+    );
+    if (native) {
+      const updated = await native.updateTask(id, cleaned).catch(() => null);
+      if (updated) setTasks(updated);
+    }
   }, []);
 
   const handleToggleTask = useCallback((id: string) => {
@@ -805,6 +820,7 @@ export const DashboardApp: React.FC = () => {
               tasks={tasks}
               mode4Hotkey={settings.hotkeys.mode4}
               onAddTask={handleAddTask}
+              onEditTask={handleEditTask}
               onToggleTask={handleToggleTask}
               onDeleteTask={handleDeleteTask}
               onClearCompleted={handleClearCompletedTasks}

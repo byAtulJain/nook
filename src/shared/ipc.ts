@@ -86,6 +86,7 @@ export const IPC_CHANNELS = {
   // Mode 4: Tasks Checklist
   TASKS_GET: 'nook:tasks:get',
   TASKS_ADD: 'nook:tasks:add',
+  TASKS_UPDATE: 'nook:tasks:update',
   TASKS_TOGGLE: 'nook:tasks:toggle',
   TASKS_DELETE: 'nook:tasks:delete',
   TASKS_CLEAR_COMPLETED: 'nook:tasks:clear-completed',
@@ -216,6 +217,7 @@ export interface NookApi {
   // Mode 4: Tasks Checklist
   getTasks(): Promise<TodoTask[]>;
   addTask(text: string): Promise<TodoTask | null>;
+  updateTask(id: string, text: string): Promise<TodoTask[]>;
   toggleTask(id: string): Promise<TodoTask[]>;
   deleteTask(id: string): Promise<TodoTask[]>;
   clearCompletedTasks(): Promise<TodoTask[]>;

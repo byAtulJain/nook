@@ -72,6 +72,48 @@ describe('TasksStore', () => {
     expect(reloaded.getAll()).toEqual(store.getAll());
   });
 
+  it('updates task text with trimming and length cap while preserving order, status, and timestamps', () => {
+    let clock = 2000;
+    const store = new TasksStore({
+      filePath: tasksFilePath,
+      now: () => (clock += 100),
+    });
+
+    const first = store.add('Original task')!;
+    const second = store.add('Second task')!;
+    store.toggle(first.id);
+    const completedAtBefore = store.getAll().find((t) => t.id === first.id)?.completedAt;
+
+    const listener = vi.fn();
+    store.subscribe(listener);
+
+    // Trims and updates text in place while preserving completed state and order
+    const updated = store.update(first.id, '  Edited task text  ');
+    expect(updated.map((t) => t.id)).toEqual([second.id, first.id]);
+    const edited = updated.find((t) => t.id === first.id)!;
+    expect(edited.text).toBe('Edited task text');
+    expect(edited.completed).toBe(true);
+    expect(edited.createdAt).toBe(first.createdAt);
+    expect(edited.completedAt).toBe(completedAtBefore);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // Caps overly long edits at MAX_TASK_TEXT_LENGTH
+    const longEdit = store.update(second.id, `  ${'x'.repeat(MAX_TASK_TEXT_LENGTH + 30)}  `);
+    expect(longEdit.find((t) => t.id === second.id)?.text).toBe('x'.repeat(MAX_TASK_TEXT_LENGTH));
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    // Empty, unchanged, or unknown ID edits are safe no-ops without extra notifications
+    store.update(first.id, '   \t\n  ');
+    store.update(first.id, 'Edited task text');
+    store.update('nonexistent-id', 'Should not exist');
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(store.getAll().find((t) => t.id === first.id)?.text).toBe('Edited task text');
+
+    // Persists edited text across disk reload
+    const reloaded = new TasksStore({ filePath: tasksFilePath });
+    expect(reloaded.getAll().find((t) => t.id === first.id)?.text).toBe('Edited task text');
+  });
+
   it('toggles completed state with completedAt set/cleared, deletes, and clears completed tasks', () => {
     let clock = 5000;
     const store = new TasksStore({

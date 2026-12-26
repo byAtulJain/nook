@@ -1,4 +1,5 @@
 import {
+  Menu,
   Notification,
   app,
   clipboard,
@@ -67,6 +68,12 @@ import {
 } from './paths';
 import { ScreenshotService } from './screenshotService';
 import { SettingsStore } from './settingsStore';
+import {
+  buildLoginItemSettings,
+  parseStartupFlags,
+  shouldShowDashboardOnLaunch,
+  shouldShowDashboardOnSecondInstance,
+} from './startupBehavior';
 import { TasksStore } from './tasksStore';
 import { TrayController } from './tray';
 import { TutorialWindowController } from './tutorialWindow';
@@ -96,7 +103,8 @@ function parseSmokeExitMs(argv: string[]): number | null {
 }
 
 const cliArgs = process.argv.slice(1);
-const startMinimized = cliArgs.includes('--minimized');
+const startupFlags = parseStartupFlags(cliArgs);
+const startMinimized = startupFlags.startMinimized;
 const smokeExitMs = parseSmokeExitMs(cliArgs);
 const isHeadlessTest =
   process.env.NOOK_HEADLESS_TEST === '1' || process.env.NOOK_HEADLESS_TEST === 'true';
@@ -880,6 +888,13 @@ function registerIpcHandlers(): void {
   );
 
   ipcMain.handle(
+    IPC_CHANNELS.TASKS_UPDATE,
+    async (_event, id: string, text: string): Promise<TodoTask[]> => {
+      return tasksStore.update(id, text);
+    }
+  );
+
+  ipcMain.handle(
     IPC_CHANNELS.TASKS_TOGGLE,
     async (_event, id: string): Promise<TodoTask[]> => {
       return tasksStore.toggle(id);
@@ -1101,8 +1116,12 @@ async function performCleanup(): Promise<void> {
 }
 
 if (gotSingleInstanceLock) {
-  app.on('second-instance', () => {
-    dashboardWindow?.show();
+  app.on('second-instance', (_event, commandLine) => {
+    if (shouldShowDashboardOnSecondInstance(commandLine)) {
+      dashboardWindow?.show();
+    } else {
+      notchWindow?.setVisible(true);
+    }
   });
 
   app.on('window-all-closed', () => {
@@ -1120,29 +1139,39 @@ if (gotSingleInstanceLock) {
   });
 
   void app.whenReady().then(() => {
+    // Remove default Electron File/Edit/View/Window/Help menu bar across all windows
+    // so pressing Alt never reveals a hidden native menu strip on Windows.
+    Menu.setApplicationMenu(null);
+
     const userDataDir = app.getPath('userData');
     const defaultCaptureDir = path.join(app.getPath('pictures'), DEFAULT_CAPTURE_SUBDIR);
+
+    const syncLoginItem = (openAtLogin: boolean): void => {
+      if (isHeadlessTest) return;
+      try {
+        app.setLoginItemSettings(
+          buildLoginItemSettings({
+            openAtLogin,
+            isPackaged: app.isPackaged,
+            execPath: process.execPath,
+            appPath: app.getAppPath(),
+          })
+        );
+      } catch (err) {
+        console.warn('[Nook] setLoginItemSettings skipped:', err);
+      }
+    };
 
     settingsStore = new SettingsStore({
       filePath: path.join(userDataDir, 'settings.json'),
       defaultCaptureDir,
-      onLoginItemSync: (openAtLogin: boolean) => {
-        if (isHeadlessTest) return;
-        try {
-          if (app.isPackaged) {
-            app.setLoginItemSettings({ openAtLogin });
-          } else {
-            app.setLoginItemSettings({
-              openAtLogin,
-              path: process.execPath,
-              args: [app.getAppPath()],
-            });
-          }
-        } catch (err) {
-          console.warn('[Nook] setLoginItemSettings skipped:', err);
-        }
-      },
+      onLoginItemSync: syncLoginItem,
     });
+
+    // Upgrade any existing Windows login-item entry to include `--minimized`.
+    if (settingsStore.get().launchAtStartup) {
+      syncLoginItem(true);
+    }
 
     clipboardStore = new ClipboardStore({
       historyFilePath: path.join(userDataDir, 'clipboard-history.json'),
@@ -1416,12 +1445,19 @@ if (gotSingleInstanceLock) {
       !settingsStore.get().onboardingCompleted &&
       !isHeadlessTest &&
       !startMinimized &&
-      !process.argv.includes('--skip-tutorial');
+      !startupFlags.skipTutorial;
 
     const notchWin = notchWindow.create();
     trayController.create();
 
-    if (!startMinimized && !isHeadlessTest && !shouldAutoStartTutorial) {
+    if (
+      shouldShowDashboardOnLaunch({
+        showDashboard: startupFlags.showDashboard,
+        startMinimized,
+        isHeadlessTest,
+        shouldAutoStartTutorial,
+      })
+    ) {
       dashboardWindow.show();
     }
 

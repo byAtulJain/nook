@@ -157,6 +157,8 @@ const api: NookApi = {
   getTasks: (): Promise<TodoTask[]> => ipcRenderer.invoke(IPC_CHANNELS.TASKS_GET),
   addTask: (text: string): Promise<TodoTask | null> =>
     ipcRenderer.invoke(IPC_CHANNELS.TASKS_ADD, text),
+  updateTask: (id: string, text: string): Promise<TodoTask[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.TASKS_UPDATE, id, text),
   toggleTask: (id: string): Promise<TodoTask[]> =>
     ipcRenderer.invoke(IPC_CHANNELS.TASKS_TOGGLE, id),
   deleteTask: (id: string): Promise<TodoTask[]> =>

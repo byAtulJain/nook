@@ -588,6 +588,9 @@ export class TutorialWindowController {
     this.isReadyToShow = false;
     this.isShown = false;
 
+    if (typeof win.removeMenu === 'function') {
+      win.removeMenu();
+    }
     if (typeof win.setMenuBarVisibility === 'function') {
       win.setMenuBarVisibility(false);
     }
