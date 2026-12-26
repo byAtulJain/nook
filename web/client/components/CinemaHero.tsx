@@ -102,7 +102,12 @@ export const CinemaHero: React.FC = () => {
         </div>
       </div>
 
-      <div ref={videoBandRef} className="cinema-video-band">
+      <div
+        ref={videoBandRef}
+        className="cinema-video-band"
+        data-media-protected="true"
+        onContextMenu={(e) => e.preventDefault()}
+      >
         <div className="cinema-laptop-reveal">
           <div ref={scalerRef} className="cinema-laptop-scaler">
             {prefersReduced || videoFailed ? (
@@ -112,6 +117,7 @@ export const CinemaHero: React.FC = () => {
                 className="cinema-poster-fallback"
                 width={1920}
                 height={1080}
+                draggable={false}
                 onLoad={handleMediaReady}
               />
             ) : (
@@ -124,8 +130,16 @@ export const CinemaHero: React.FC = () => {
                 muted
                 loop
                 playsInline
+                controls={false}
+                controlsList="nodownload noplaybackrate noremoteplayback"
+                disablePictureInPicture
+                disableRemotePlayback
+                draggable={false}
+                tabIndex={-1}
                 preload="auto"
                 aria-label="Nook Notch running across all four modes on a Windows laptop"
+                onContextMenu={(e) => e.preventDefault()}
+                onDragStart={(e) => e.preventDefault()}
                 onLoadedMetadata={handleMediaReady}
                 onError={() => setVideoFailed(true)}
               />

@@ -166,6 +166,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onNavigate }) => {
               alt=""
               width={22}
               height={22}
+              draggable={false}
               className="topbar-mascot"
             />
             <span className="topbar-brand-label">Nook Notch</span>

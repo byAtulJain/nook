@@ -79,6 +79,26 @@ export function createApp(repo: Repository, options: CreateAppOptions = {}): Exp
   }
 
   if (existsSync(mediaDir)) {
+    const publicShareImages = new Set(['/hero-laptop-studio.png', '/nook-mascot.png']);
+
+    app.use('/media', (req: Request, res: Response, next: NextFunction): void => {
+      const fetchDest = String(req.headers['sec-fetch-dest'] || '').toLowerCase();
+      const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+      const isPublicShareAsset = publicShareImages.has(req.path.toLowerCase());
+
+      if (!isPublicShareAsset) {
+        if (fetchDest === 'document' || fetchSite === 'cross-site') {
+          res.status(403).type('text/plain').send('Direct access to media assets is disabled.');
+          return;
+        }
+        res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+      }
+
+      res.setHeader('Content-Disposition', 'inline');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      next();
+    });
+
     app.use(
       '/media',
       express.static(mediaDir, {

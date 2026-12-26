@@ -267,12 +267,17 @@ export const ModeShowcase: React.FC<ModeShowcaseProps> = ({ onScrollToY }) => {
                     <p className="mode-desc">{frame.description}</p>
                   </div>
 
-                  <div className="mode-visual-stage">
+                  <div
+                    className="mode-visual-stage"
+                    data-media-protected="true"
+                    onContextMenu={(e) => e.preventDefault()}
+                  >
                     <div className="mode-visual-parallax">
                       <img
                         src={frame.screenshot}
                         alt={frame.screenshotAlt}
                         className="mode-screenshot"
+                        draggable={false}
                         loading="eager"
                       />
                     </div>

@@ -56,6 +56,28 @@ export const App: React.FC = () => {
       document.fonts.ready.then(handleRefresh).catch(() => {});
     }
 
+    const isProtectedMediaTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof Element)) return false;
+      return Boolean(
+        target.closest('video, img, picture, [data-media-protected="true"]'),
+      );
+    };
+
+    const handleProtectedContextMenu = (e: MouseEvent) => {
+      if (isProtectedMediaTarget(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    const handleProtectedDragStart = (e: DragEvent) => {
+      if (isProtectedMediaTarget(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('contextmenu', handleProtectedContextMenu, true);
+    document.addEventListener('dragstart', handleProtectedDragStart, true);
+
     const delayedRefreshId = window.setTimeout(handleRefresh, 420);
 
     // Subtle, calm scroll reveals for editorial blocks below the pinned gallery
@@ -84,6 +106,8 @@ export const App: React.FC = () => {
       if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       window.removeEventListener('load', handleRefresh);
       window.removeEventListener('resize', handleResize);
+      document.removeEventListener('contextmenu', handleProtectedContextMenu, true);
+      document.removeEventListener('dragstart', handleProtectedDragStart, true);
       revealCtx?.revert();
       if (rafCallback) {
         gsap.ticker.remove(rafCallback);

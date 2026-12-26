@@ -83,13 +83,18 @@ export const HighlightsSection: React.FC = () => {
             <p className="dashboard-sub">Themes, monitors, and custom shortcuts.</p>
           </div>
 
-          <div className="dashboard-frame">
+          <div
+            className="dashboard-frame"
+            data-media-protected="true"
+            onContextMenu={(e) => e.preventDefault()}
+          >
             <img
               src="/media/dashboard-overview.png"
               alt="Nook Notch companion dashboard showing live notch preview, themes, and Windows bridge status"
               className="dashboard-image"
               width={1599}
               height={1025}
+              draggable={false}
               loading="eager"
             />
           </div>

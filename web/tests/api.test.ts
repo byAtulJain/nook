@@ -449,6 +449,35 @@ describe('Nook Notch Web REST API', () => {
       assert.equal(slice.byteLength, 1024);
       // Verify WebM EBML magic header bytes (0x1A 0x45 0xDF 0xA3)
       assert.deepEqual(Array.from(slice.subarray(0, 4)), [0x1a, 0x45, 0xdf, 0xa3]);
+
+      // Verify media protection headers & direct-open / cross-site hotlink blocking
+      assert.equal(rangeRes.headers.get('content-disposition'), 'inline');
+      assert.equal(rangeRes.headers.get('cross-origin-resource-policy'), 'same-origin');
+
+      const directTabRes = await fetch(`${baseUrl}/media/nook-laptop-cinema.webm`, {
+        headers: {
+          'Sec-Fetch-Dest': 'document',
+          'Sec-Fetch-Site': 'none',
+        },
+      });
+      assert.equal(directTabRes.status, 403);
+
+      const hotlinkRes = await fetch(`${baseUrl}/media/dashboard-overview.png`, {
+        headers: {
+          'Sec-Fetch-Dest': 'image',
+          'Sec-Fetch-Site': 'cross-site',
+        },
+      });
+      assert.equal(hotlinkRes.status, 403);
+
+      // Public OG/favicon share assets remain reachable for social link previews
+      const ogRes = await fetch(`${baseUrl}/media/hero-laptop-studio.png`, {
+        headers: {
+          'Sec-Fetch-Dest': 'image',
+          'Sec-Fetch-Site': 'cross-site',
+        },
+      });
+      assert.equal(ogRes.status, 200);
     } finally {
       await new Promise<void>((res, rej) => {
         server.close((err) => (err ? rej(err) : res()));

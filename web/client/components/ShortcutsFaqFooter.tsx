@@ -399,6 +399,7 @@ export const ShortcutsFaqFooter: React.FC = () => {
             alt="Nook Notch"
             width={36}
             height={36}
+            draggable={false}
             className="finale-mascot"
           />
           <h2 className="finale-headline">Free for Windows 10 &amp; 11.</h2>
